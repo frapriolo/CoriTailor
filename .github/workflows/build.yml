@@ -1,0 +1,61 @@
+name: Compila CoriTailor
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Mac ${{ matrix.label }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            label: AppleSilicon
+          - runner: macos-15-intel
+            label: Intel
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Librerie
+        run: python -m pip install -r requirements.txt pyinstaller
+      - name: Test del motore audio
+        run: python tests/test_engine.py
+      - name: Crea app e installer
+        run: packaging/build_mac.sh ${{ matrix.label }}
+      - name: Prova l'app compilata
+        run: |
+          python tests/make_test_wav.py "$RUNNER_TEMP/voce.wav"
+          dist/CoriTailor.app/Contents/MacOS/CoriTailor --cli "$RUNNER_TEMP/voce.wav" "$RUNNER_TEMP/coro.wav" --voices 6
+          QT_QPA_PLATFORM=offscreen dist/CoriTailor.app/Contents/MacOS/CoriTailor --selftest
+          test -x dist/CoriTailor.app/Contents/Frameworks/bin/uv && echo "uv incluso"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CoriTailor-${{ matrix.label }}
+          path: release/*
+
+  release:
+    name: Pubblica gli installer
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Release "latest" con link fissi
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest -y --cleanup-tag -R "$GITHUB_REPOSITORY" || true
+          gh release create latest out/* -R "$GITHUB_REPOSITORY" \
+            --title "CoriTailor — ultima versione" \
+            --notes "Scarica **CoriTailor-AppleSilicon.pkg** per i Mac con chip M o A (anche MacBook Neo) oppure **CoriTailor-Intel.pkg** per i Mac Intel. Al primo avvio dell'installer: Impostazioni di Sistema → Privacy e sicurezza → Apri comunque."

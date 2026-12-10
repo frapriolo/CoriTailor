@@ -1,0 +1,1422 @@
+"""Interfaccia grafica (PySide6)."""
+from __future__ import annotations
+
+import os
+import sys
+import tempfile
+
+import numpy as np
+import soundfile as sf
+import shutil
+
+from PySide6.QtCore import QElapsedTimer, QObject, QProcess, Qt, QThread, QTimer, QUrl, Signal
+from PySide6.QtGui import QColor, QPainter, QPen
+from PySide6.QtWidgets import (
+    QApplication, QCheckBox, QComboBox, QFileDialog, QFormLayout, QFrame, QGroupBox,
+    QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QRadioButton, QStackedWidget, QProgressBar, QPushButton, QScrollArea,
+    QSlider, QSpinBox, QVBoxLayout, QWidget,
+)
+
+try:
+    from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
+    HAVE_AUDIO = True
+except Exception:  # pragma: no cover
+    HAVE_AUDIO = False
+
+from . import __version__, ai_voices, recorder, voice_library
+from .audio_io import INTERNAL_SR, load_mono, save_audio
+from dataclasses import asdict
+
+from .engine import AI_CHOIR_PRESET, GANG_PRESET, Cancelled, ChoirParams, generate_choir
+from . import pitch as _pitch
+from .harmony import NOTE_NAMES, STYLES
+
+NOTE_LABELS = {"C": "Do", "C#": "Do#", "D": "Re", "D#": "Re#", "E": "Mi", "F": "Fa",
+               "F#": "Fa#", "G": "Sol", "G#": "Sol#", "A": "La", "A#": "La#", "B": "Si"}
+
+
+INK = "#1d1d24"
+
+STYLE = """
+QWidget { color: #1d1d24; font-family: "Fredoka"; font-size: 14px; }
+QLabel#title { font-size: 34px; font-weight: 700; color: #1d1d24; }
+QLabel#bubble { background: #ffffff; border: 2px solid #1d1d24; border-radius: 14px; padding: 4px 12px;
+                font-size: 13px; color: #1d1d24; }
+QLabel#muted { color: #6b6472; }
+QLabel#cardtitle { font-size: 19px; font-weight: 700; }
+QFrame#card { background: #ffffff; border: 3px solid #1d1d24; border-radius: 22px; }
+QFrame#card QLabel#stepnum { background: #ffd23f; color: #1d1d24; border: 2.5px solid #1d1d24;
+                             border-radius: 15px; font-weight: 700; font-size: 15px; }
+QWidget#adv, QWidget#page { background: transparent; }
+QGroupBox { background: #ffffff; border: 2.5px solid #1d1d24; border-radius: 16px;
+            margin-top: 20px; padding: 14px 10px 8px 10px; font-weight: 700; }
+QGroupBox::title { subcontrol-origin: margin; left: 14px; padding: 2px 10px; background: #ffd23f;
+                   border: 2px solid #1d1d24; border-radius: 10px; }
+QGroupBox QLabel, QGroupBox QCheckBox { font-weight: 400; }
+QPushButton { background: #ffffff; border: 2.5px solid #1d1d24; border-radius: 14px;
+              padding: 8px 16px; font-weight: 600; }
+QPushButton:hover { background: #fff4d6; }
+QPushButton:pressed { background: #ffe9a8; }
+QPushButton:disabled { color: #a8a2ad; border-color: #c9c3cc; background: #f7f3ee; }
+QPushButton#primary { background: #ffd23f; border: 3px solid #1d1d24; border-radius: 18px;
+                      font-size: 21px; font-weight: 700; }
+QPushButton#primary:hover { background: #ffdc66; }
+QPushButton#primary:pressed { background: #f5c518; }
+QPushButton#primary:disabled { background: #f1ece4; color: #a8a2ad; border-color: #c9c3cc; }
+QPushButton#ghost { background: #ffffff; }
+QPushButton#link { background: transparent; border: none; color: #7a52ff; text-decoration: underline; padding: 4px; }
+QPushButton#preset { background: #ffffff; border: 3px solid #1d1d24; border-radius: 18px;
+                     font-size: 15px; font-weight: 700; padding: 10px; }
+QPushButton#preset:hover { background: #fff4d6; }
+QPushButton#preset[tint="cyan"]:checked { background: #3ec1d3; }
+QPushButton#preset[tint="pink"]:checked { background: #ff7aa2; }
+QPushButton#preset[tint="purple"]:checked { background: #a58bff; }
+QPushButton#tab { background: #ffffff; border: 2.5px solid #1d1d24; border-radius: 18px;
+                  padding: 8px 20px; font-weight: 700; }
+QPushButton#tab:checked { background: #1d1d24; color: #ffd23f; }
+QPushButton#rec { background: #ff5c5c; border: 3px solid #1d1d24; border-radius: 26px; color: white;
+                  font-size: 19px; font-weight: 700; }
+QPushButton#rec:hover { background: #ff7070; }
+QPushButton#rec[on="true"] { background: #ffffff; color: #ff3b3b; }
+QPushButton#rec:disabled { background: #f1ece4; color: #a8a2ad; border-color: #c9c3cc; }
+QFrame#card QLabel#phrase { font-size: 19px; color: #1d1d24; background: #fff8e6;
+                            border: 2.5px solid #1d1d24; border-radius: 18px; padding: 16px 18px; }
+QFrame#card QLabel#rectime { font-size: 20px; font-weight: 700; }
+QCheckBox#consent { font-weight: 700; }
+QSlider { min-height: 30px; }
+QSlider::groove:horizontal { height: 10px; background: #fff4d6; border: 2px solid #1d1d24; border-radius: 6px; }
+QSlider::sub-page:horizontal { background: #ff7aa2; border: 2px solid #1d1d24; border-radius: 6px; }
+QSlider::handle:horizontal { background: #ffffff; border: 3px solid #1d1d24; width: 18px; height: 18px;
+                             margin: -7px 0; border-radius: 12px; }
+QSlider::handle:horizontal:disabled { background: #e4dfe6; border-color: #a8a2ad; }
+QProgressBar { background: #fff4d6; border: 2px solid #1d1d24; border-radius: 6px; }
+QProgressBar::chunk { background: #ff7aa2; border-radius: 4px; }
+QComboBox, QSpinBox, QLineEdit { background: #ffffff; border: 2px solid #1d1d24; border-radius: 10px; padding: 5px 10px; }
+QComboBox QAbstractItemView { background: #ffffff; selection-background-color: #ffd23f; selection-color: #1d1d24; }
+QListWidget { background: #ffffff; border: 2px solid #1d1d24; border-radius: 12px; }
+QListWidget::item { padding: 9px 8px; border-bottom: 1px dashed #d8d2db; }
+QListWidget::item:selected { background: #ffd23f; color: #1d1d24; }
+QRadioButton, QCheckBox { spacing: 8px; }
+QScrollArea { background: transparent; border: none; }
+QScrollBar:vertical { background: transparent; width: 10px; }
+QScrollBar::handle:vertical { background: #1d1d24; border-radius: 5px; min-height: 30px; }
+QScrollBar::add-line, QScrollBar::sub-line { height: 0; }
+QToolTip { background: #ffffff; color: #1d1d24; border: 2px solid #1d1d24; border-radius: 6px; }
+"""
+
+
+def app_palette():
+    from PySide6.QtGui import QPalette
+    pal = QPalette()
+    c = {QPalette.Window: "#fff4de", QPalette.Base: "#ffffff", QPalette.AlternateBase: "#fff8e6",
+         QPalette.Button: "#ffffff", QPalette.Text: INK, QPalette.WindowText: INK,
+         QPalette.ButtonText: INK, QPalette.Highlight: "#ffd23f", QPalette.HighlightedText: INK,
+         QPalette.ToolTipBase: "#ffffff", QPalette.ToolTipText: INK, QPalette.PlaceholderText: "#a8a2ad"}
+    for role, col in c.items():
+        pal.setColor(role, QColor(col))
+    return pal
+
+
+dark_palette = app_palette  # compatibilita'
+
+
+def comic_shadow(w, dx=5, dy=5):
+    """Ombra piena, senza sfocatura: l'effetto "vignetta"."""
+    from PySide6.QtWidgets import QGraphicsDropShadowEffect
+    e = QGraphicsDropShadowEffect(w)
+    e.setBlurRadius(0)
+    e.setOffset(dx, dy)
+    e.setColor(QColor(INK))
+    w.setGraphicsEffect(e)
+    return w
+
+
+def asset(name):
+    base = getattr(sys, "_MEIPASS", None)
+    if base and os.path.exists(os.path.join(base, "coritailor", "assets", name)):
+        return os.path.join(base, "coritailor", "assets", name)
+    return os.path.join(os.path.dirname(__file__), "assets", name)
+
+
+# ---------------------------------------------------------------- widget d'onda
+class WaveformView(QWidget):
+    def __init__(self, title: str):
+        super().__init__()
+        self.title = title
+        self.env = None
+        self.playhead = None
+        self.setMinimumHeight(86)
+
+    def set_audio(self, data):
+        if data is None:
+            self.env = None
+        else:
+            mono = np.abs(data if data.ndim == 1 else data.max(axis=1))
+            bins = 1200
+            step = max(1, len(mono) // bins)
+            cut = (len(mono) // step) * step
+            self.env = mono[:cut].reshape(-1, step).max(axis=1)
+            m = self.env.max()
+            if m > 0:
+                self.env = self.env / m
+        self.playhead = None
+        self.update()
+
+    def set_playhead(self, frac):
+        self.playhead = frac
+        self.update()
+
+    placeholder = "—"
+    color = QColor(124, 92, 255)
+
+    def paintEvent(self, _):
+        from PySide6.QtGui import QLinearGradient, QPainterPath
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        r = self.rect().adjusted(2, 2, -2, -2)
+        path = QPainterPath()
+        path.addRoundedRect(r, 14, 14)
+        p.fillPath(path, QColor("#fff8e6"))
+        p.setPen(QPen(QColor(INK), 2.5))
+        p.drawPath(path)
+        if self.env is None:
+            p.setPen(QColor("#8a8290"))
+            p.drawText(self.rect(), Qt.AlignCenter, self.placeholder)
+            return
+        w, h = self.width(), self.height()
+        mid = h / 2
+        amp = (h - 24) / 2
+        g = QLinearGradient(0, 0, w, 0)
+        g.setColorAt(0.0, QColor("#8c6cff"))
+        g.setColorAt(1.0, QColor("#ff5c8a"))
+        p.setPen(QPen(g, 1))
+        n = len(self.env)
+        for x in range(12, w - 12):
+            v = self.env[min(n - 1, int((x - 12) * n / max(1, w - 24)))]
+            p.drawLine(x, int(mid - v * amp), x, int(mid + v * amp))
+        if self.playhead is not None:
+            p.setPen(QPen(QColor(INK), 3))
+            x = 12 + int(self.playhead * (w - 24))
+            p.drawLine(x, 6, x, h - 6)
+
+
+class SliderRow(QWidget):
+    def __init__(self, lo, hi, default, step=1.0, fmt="{:.0f}", tip=""):
+        super().__init__()
+        self.step, self.fmt = step, fmt
+        self.s = QSlider(Qt.Horizontal)
+        self.s.setRange(int(round(lo / step)), int(round(hi / step)))
+        self.s.setValue(int(round(default / step)))
+        self.lbl = QLabel()
+        self.lbl.setMinimumWidth(64)
+        self.lbl.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.addWidget(self.s, 1)
+        lay.addWidget(self.lbl)
+        self.s.valueChanged.connect(self._upd)
+        self._upd()
+        if tip:
+            self.setToolTip(tip)
+
+    def _upd(self):
+        self.lbl.setText(self.fmt.format(self.value()))
+
+    def value(self):
+        return self.s.value() * self.step
+
+
+# ---------------------------------------------------------------- thread di generazione
+class Worker(QThread):
+    progress = Signal(float, str)
+    done = Signal(object, object)
+    failed = Signal(str)
+
+    def __init__(self, x, params, n_ai=0, ai_quality="normale", use_original=True, extra_takes=None):
+        super().__init__()
+        self.x, self.params = x, params
+        self.n_ai = int(n_ai)
+        self.ai_quality = ai_quality
+        self.use_original = use_original
+        self.extra_takes = list(extra_takes or [])
+        self._cancel = False
+
+    def cancel(self):
+        self._cancel = True
+
+    def run(self):
+        try:
+            ai_takes = []
+            K = 0
+            if self.n_ai > 0:
+                # prima le voci registrate nella libreria, poi (se servono) quelle integrate
+                lib = voice_library.list_voices()
+                singers = [(v["path"], v["gender"], v["name"]) for v in lib[: self.n_ai]]
+                missing = self.n_ai - len(singers)
+                if missing > 0:
+                    def vbeat(sec):
+                        m, s_ = divmod(int(sec), 60)
+                        self.progress.emit(0.0, f"Creo le voci integrate, {m}:{s_:02d} (solo la prima volta)")
+                    singers += ai_voices.ensure_builtin_voices(missing, log=lambda m: None,
+                                                               cancel=lambda: self._cancel, heartbeat=vbeat)
+                K = len(singers)
+                f0, vv = _pitch.estimate_f0(self.x, INTERNAL_SR)
+                med = float(np.median(f0[vv])) if vv.any() else 0.0
+                first_time = not os.path.isdir(os.path.join(ai_voices.ai_dir(), "seed-vc", "checkpoints"))
+                span = 0.8
+
+                def prog(k, KK, sec, phase):
+                    m, s_ = divmod(int(sec), 60)
+                    if phase != "conversione":
+                        extra = " (la prima volta scarica ~2 GB)" if first_time else ""
+                        txt = f"Carico i modelli IA{extra}… {m}:{s_:02d}"
+                    else:
+                        txt = f"Cantante {k + 1} di {KK} ({singers[k][2]}) … {m}:{s_:02d}"
+                    self.progress.emit(span * k / max(1, KK), txt)
+
+                ai_takes = ai_voices.convert_many(
+                    self.x, [(ref, ai_voices.octave_for(g, med)) for ref, g, _ in singers],
+                    self.ai_quality, log=lambda m: None, cancel=lambda: self._cancel, progress=prog)
+            else:
+                span = 0.0
+            takes = ai_takes + self.extra_takes
+            out, info = generate_choir(
+                self.x, self.params,
+                progress=lambda f, m: self.progress.emit(span + (1 - span) * f, m),
+                cancel=lambda: self._cancel, takes=takes or None,
+                use_original=self.use_original or not takes)
+            info["ai_singers"] = K
+            info["extra_takes"] = len(self.extra_takes)
+            self.done.emit(out, info)
+        except (Cancelled, ai_voices.AICancelled):
+            self.failed.emit("")
+        except Exception as e:  # noqa: BLE001
+            self.failed.emit(str(e))
+
+
+class InstallWorker(QThread):
+    line = Signal(str)
+    done = Signal(bool, str)
+
+    def run(self):
+        logf = None
+        try:
+            os.makedirs(ai_voices.ai_dir(), exist_ok=True)
+            logf = open(os.path.join(ai_voices.ai_dir(), "installazione-ia.log"), "w")
+
+            def log(m):
+                logf.write(m + "\n")
+                logf.flush()
+                self.line.emit(m)
+
+            ai_voices.install(log=log)
+            self.done.emit(True, "")
+        except Exception as e:  # noqa: BLE001
+            self.done.emit(False, str(e))
+        finally:
+            if logf:
+                logf.close()
+
+
+# ---------------------------------------------------------------- finestra principale
+class MainWindow(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle(f"CoriTailor {__version__}")
+        self.setAcceptDrops(True)
+        self.resize(680, 860)
+
+        self.x = None
+        self.orig_sr = INTERNAL_SR
+        self.path = None
+        self.result = None
+        self.worker = None
+        self.tmpdir = tempfile.mkdtemp(prefix="coritailor_")
+        self.active_view = None
+
+        # ============ 1 · LA TUA VOCE
+        self.btn_open = QPushButton("Scegli un file…")
+        self.btn_open.setObjectName("link")
+        self.btn_open.clicked.connect(self.open_dialog)
+        self.lbl_file = QLabel("Trascina qui la traccia vocale (una voce sola, a secco)")
+        self.lbl_file.setObjectName("muted")
+        self.lbl_file.setWordWrap(True)
+        self.wave_in = WaveformView("")
+        self.wave_in.placeholder = "⤓  Trascina qui il file audio"
+        self.wave_in.setMinimumHeight(110)
+        self.wave_in.setCursor(Qt.PointingHandCursor)
+        self.wave_in.mousePressEvent = lambda e: self.open_dialog()
+        self.btn_play_in = QPushButton("▶  Ascolta")
+        self.btn_play_in.setObjectName("ghost")
+        self.btn_play_in.clicked.connect(lambda: self.play("in"))
+        self.extra_takes = []  # [(nome, audio)]
+        self.btn_add_takes = QPushButton("＋ Aggiungi altre take")
+        self.btn_add_takes.setObjectName("ghost")
+        self.btn_add_takes.setToolTip("Altre passate della stessa parte (tue o di altri): "
+                                      "il coro suona molto più vero e resta velocissimo")
+        self.btn_add_takes.clicked.connect(self.add_takes_dialog)
+        self.lbl_takes = QLabel("")
+        self.lbl_takes.setObjectName("muted")
+        self.btn_clear_takes = QPushButton("✕")
+        self.btn_clear_takes.setObjectName("ghost")
+        self.btn_clear_takes.setFixedWidth(36)
+        self.btn_clear_takes.setToolTip("Togli le take aggiuntive")
+        self.btn_clear_takes.clicked.connect(self.clear_takes)
+        c1 = self._card("1", "La tua voce")
+        r1 = QHBoxLayout()
+        r1.addWidget(self.lbl_file, 1)
+        r1.addWidget(self.btn_play_in)
+        r1.addWidget(self.btn_open)
+        r1b = QHBoxLayout()
+        r1b.addWidget(self.btn_add_takes)
+        r1b.addWidget(self.lbl_takes, 1)
+        r1b.addWidget(self.btn_clear_takes)
+        c1.body.addWidget(self.wave_in)
+        c1.body.addLayout(r1)
+        c1.body.addLayout(r1b)
+
+        # ============ 2 · CHE CORO VUOI?
+        self.preset = QComboBox()  # nascosto: lo comandano i tre pulsanti
+        self.preset.addItem("Coro morbido", "choir")
+        self.preset.addItem("Gang vocal / stadio", "gang")
+        self.preset.addItem("Coro IA realistico", "ai")
+        self.preset.currentIndexChanged.connect(self.apply_preset)
+        self.preset.currentIndexChanged.connect(self._sync_preset_buttons)
+        self.preset.setVisible(False)
+        self.preset_btns = {}
+        pr = QHBoxLayout()
+        pr.setSpacing(10)
+        for key_, icon, title, sub, tint in (
+                ("choir", "🎵", "Coro naturale", "morbido", "cyan"),
+                ("gang", "📣", "Gang vocal", "da stadio", "pink"),
+                ("ai", "✨", "Coro IA", "persone diverse", "purple")):
+            b = QPushButton(f"{icon}\n{title}\n{sub}")
+            b.setObjectName("preset")
+            b.setProperty("tint", tint)
+            b.setCheckable(True)
+            b.setMinimumHeight(100)
+            b.clicked.connect(lambda _=False, k=key_: self._pick_preset(k))
+            self.preset_btns[key_] = b
+            pr.addWidget(b)
+
+        self.voices = SliderRow(1, 64, 12, 1, "{:.0f} voci", "Quante voci in tutto nel coro")
+        self.voices_spin = QSpinBox()  # tenuto per compatibilita', non mostrato
+        self.voices_spin.setRange(1, 64)
+        self.voices_spin.setValue(12)
+        self.voices.s.valueChanged.connect(lambda v: self.voices_spin.setValue(v))
+        self.voices_spin.valueChanged.connect(lambda v: self.voices.s.setValue(v))
+        self.voices_spin.setVisible(False)
+        self.dry = SliderRow(0, 100, 0, 5, "{:.0f}%", "Quanto si sente la tua voce sopra il coro")
+        self.ai_count = SliderRow(1, 12, 3, 1, "{:.0f}",
+                                  "Cantanti IA: prima le voci della tua libreria, poi quelle integrate")
+
+        # banner del motore IA
+        self.ai_status = QLabel()
+        self.ai_status.setWordWrap(True)
+        self.ai_status.setObjectName("muted")
+        self.btn_ai_install = QPushButton("Installa il motore IA")
+        self.btn_ai_install.setObjectName("ghost")
+        self.btn_ai_install.clicked.connect(self.install_ai)
+        ai_row = QHBoxLayout()
+        ai_row.addWidget(self.ai_status, 1)
+        ai_row.addWidget(self.btn_ai_install)
+
+        c2 = self._card("2", "Che coro vuoi?")
+        c2.body.addLayout(pr)
+        f_main = QFormLayout()
+        f_main.setHorizontalSpacing(18)
+        f_main.setVerticalSpacing(10)
+        f_main.addRow("Voci nel coro", self.voices)
+        self.lbl_ai_count = QLabel("Cantanti IA")
+        f_main.addRow(self.lbl_ai_count, self.ai_count)
+        c2.body.addLayout(f_main)
+        self.lbl_ai_hint = QLabel("")
+        self.lbl_ai_hint.setObjectName("muted")
+        self.lbl_ai_hint.setWordWrap(True)
+        c2.body.addWidget(self.lbl_ai_hint)
+        c2.body.addLayout(ai_row)
+
+        # ============ 3 · GENERA E ASCOLTA
+        self.btn_gen = QPushButton("Crea il coro!")
+        self.btn_gen.setObjectName("primary")
+        self.btn_gen.setMinimumHeight(58)
+        comic_shadow(self.btn_gen, 4, 4)
+        self.btn_gen.clicked.connect(self.generate)
+        self.btn_cancel = QPushButton("Annulla")
+        self.btn_cancel.setObjectName("ghost")
+        self.btn_cancel.clicked.connect(self.cancel)
+        self.btn_cancel.setVisible(False)
+        self.bar = QProgressBar()
+        self.bar.setRange(0, 1000)
+        self.bar.setTextVisible(False)
+        self.bar.setFixedHeight(6)
+        self.status = QLabel("")
+        self.status.setObjectName("muted")
+        self.status.setWordWrap(True)
+        self.wave_out = WaveformView("")
+        self.wave_out.placeholder = "Il coro comparirà qui"
+        self.wave_out.setMinimumHeight(110)
+        self.btn_play_out = QPushButton("▶  Ascolta il coro")
+        self.btn_play_out.setObjectName("ghost")
+        self.btn_play_out.clicked.connect(lambda: self.play("out"))
+        self.btn_stop = QPushButton("■  Stop")
+        self.btn_stop.setObjectName("ghost")
+        self.btn_stop.clicked.connect(self.stop)
+        self.btn_save = QPushButton("⤓  Salva")
+        self.btn_save.setObjectName("ghost")
+        self.btn_save.clicked.connect(self.save)
+        c3 = self._card("3", "Genera e ascolta")
+        g_row = QHBoxLayout()
+        g_row.addWidget(self.btn_gen, 1)
+        g_row.addWidget(self.btn_cancel)
+        c3.body.addLayout(g_row)
+        c3.body.addWidget(self.bar)
+        c3.body.addWidget(self.status)
+        c3.body.addWidget(self.wave_out)
+        t_row = QHBoxLayout()
+        for b in (self.btn_play_out, self.btn_stop):
+            t_row.addWidget(b)
+        t_row.addStretch(1)
+        t_row.addWidget(self.btn_save)
+        c3.body.addLayout(t_row)
+
+        # ============ IMPOSTAZIONI AVANZATE (pannello a scomparsa)
+        self.mode = QComboBox()
+        self.mode.addItem("Unisono (stessa melodia)", "unison")
+        self.mode.addItem("Armonizzato", "harmony")
+        self.mode.currentIndexChanged.connect(self._mode_changed)
+        self.style = QComboBox()
+        self.style.addItem("Triade (terza, quinta, ottave)", "triad")
+        self.style.addItem("Terze e ottava sotto", "thirds")
+        self.style.addItem("Ottave e quinte (aperto)", "open")
+        self.key = QComboBox()
+        self.key.addItem("Automatica", "auto")
+        for nme in NOTE_NAMES:
+            self.key.addItem(f"{NOTE_LABELS[nme]} ({nme})", nme)
+        self.scale = QComboBox()
+        self.scale.addItem("Automatica", "auto")
+        self.scale.addItem("Maggiore", "major")
+        self.scale.addItem("Minore", "minor")
+        self.harm_level = SliderRow(-12, 0, -3, 1, "{:.0f} dB", "Livello delle armonie rispetto alla melodia")
+        self.octave = SliderRow(0, 50, 0, 5, "{:.0f}%", "Quota di voci raddoppiate all'ottava (sopra/sotto)")
+
+
+        g1 = QGroupBox("Armonie")
+        f1 = QFormLayout(g1)
+        f1.addRow("Modo", self.mode)
+        f1.addRow("Armonie", self.style)
+        f1.addRow("Tonalità", self.key)
+        f1.addRow("Scala", self.scale)
+        f1.addRow("Livello armonie", self.harm_level)
+        f1.addRow("Ottave", self.octave)
+
+        self.detune = SliderRow(0, 50, 18, 1, "±{:.0f} cent", "Quanto le voci sono scordate tra loro")
+        self.timing = SliderRow(0, 80, 25, 1, "±{:.0f} ms", "Quanto le voci sono sfasate nel tempo")
+        self.vibrato = SliderRow(0, 30, 8, 1, "{:.0f} cent", "Vibrato aggiunto a ogni voce")
+        self.timbre = SliderRow(0, 8, 3, 0.5, "{:.1f} dB", "Variazione di timbro tra le voci")
+        g2 = QGroupBox("Naturalezza")
+        f2 = QFormLayout(g2)
+        f2.addRow("Intonazione", self.detune)
+        f2.addRow("Timing", self.timing)
+        f2.addRow("Vibrato", self.vibrato)
+        f2.addRow("Timbro", self.timbre)
+
+        self.width_ = SliderRow(0, 100, 80, 5, "{:.0f}%")
+        self.rev_mix = SliderRow(0, 100, 0, 5, "{:.0f}%", "Spento di default")
+        self.rev_time = SliderRow(0.3, 6.0, 1.8, 0.1, "{:.1f} s")
+        g3 = QGroupBox("Spazio")
+        f3 = QFormLayout(g3)
+        f3.addRow("Larghezza stereo", self.width_)
+        f3.addRow("Riverbero", self.rev_mix)
+        f3.addRow("Durata riverbero", self.rev_time)
+        f3.addRow("Tua voce davanti", self.dry)
+
+        self.formant = SliderRow(0, 100, 0, 5, "{:.0f}%", "Voci diverse: piu' grandi/scure o piu' piccole/chiare, a parita' di nota")
+        self.grit = SliderRow(0, 100, 0, 5, "{:.0f}%", "Voce gridata: saturazione e raucedine")
+        self.comp = SliderRow(0, 100, 0, 5, "{:.0f}%", "Compressione a muro del coro")
+        self.echo = SliderRow(0, 100, 0, 5, "{:.0f}%", "Rimbalzi da stadio")
+        self.syll = SliderRow(0, 20, 0, 1, "±{:.0f} ms", "Ogni voce e' avanti/indietro in modo diverso su ogni sillaba")
+        self.wobble = SliderRow(0, 40, 0, 1, "{:.0f} cent", "Instabilita' veloce dell'intonazione")
+        self.rough = SliderRow(0, 100, 30, 5, "{:.0f}%", "Irregolarita' periodo per periodo: ogni voce ha una sua grana, meno effetto chorus")
+        g4 = QGroupBox("Carattere delle voci")
+        f4 = QFormLayout(g4)
+        f4.addRow("Voci diverse", self.formant)
+        f4.addRow("Irregolarità", self.rough)
+        f4.addRow("Grinta", self.grit)
+        f4.addRow("Compressione", self.comp)
+        f4.addRow("Eco stadio", self.echo)
+        f4.addRow("Timing sillabe", self.syll)
+        f4.addRow("Instabilità", self.wobble)
+
+        # cantanti IA: opzioni avanzate
+        self.use_ai = QCheckBox("Usa i cantanti IA")
+        self.use_ai.setChecked(True)
+        self.ai_list = QListWidget()
+        self.ai_list.setMaximumHeight(80)
+        self.ai_list.setToolTip("Una voce di riferimento per ogni cantante: 10–25 s, voce sola, pulita")
+        b_add = QPushButton("Aggiungi…")
+        b_add.clicked.connect(self.add_refs)
+        b_del = QPushButton("Rimuovi")
+        b_del.clicked.connect(lambda: [self.ai_list.takeItem(self.ai_list.row(i)) for i in self.ai_list.selectedItems()])
+        r_ai = QHBoxLayout()
+        r_ai.addWidget(b_add)
+        r_ai.addWidget(b_del)
+        self.ai_quality = QComboBox()
+        self.ai_quality.addItem("Veloce (bozza)", "veloce")
+        self.ai_quality.addItem("Normale", "normale")
+        self.ai_quality.addItem("Alta (lenta)", "alta")
+        self.ai_quality.setCurrentIndex(1)
+        self.include_me = QCheckBox("Raddoppia anche la mia voce nel coro")
+        self.include_me.setChecked(True)
+        g_ai = QGroupBox("Cantanti IA")
+        v_ai = QVBoxLayout(g_ai)
+        v_ai.addWidget(self.use_ai)
+        q_row = QHBoxLayout()
+        q_row.addWidget(QLabel("Qualità"))
+        q_row.addWidget(self.ai_quality, 1)
+        v_ai.addLayout(q_row)
+        v_ai.addWidget(self.include_me)
+        self.ai_list.setVisible(False)  # sostituita dalla pagina Voci
+
+        self.seed = QSpinBox()
+        self.seed.setRange(0, 99999)
+        self.seed.setValue(1)
+        self.seed.setToolTip("Stesso seed = stesso coro. Cambialo per ottenere un'altra variante.")
+        btn_dice = QPushButton("🎲")
+        btn_dice.setFixedWidth(40)
+        btn_dice.clicked.connect(lambda: self.seed.setValue(int(np.random.randint(0, 99999))))
+        seed_row = QHBoxLayout()
+        seed_row.addWidget(QLabel("Variante"))
+        seed_row.addWidget(self.seed)
+        seed_row.addWidget(btn_dice)
+        seed_row.addStretch(1)
+
+        self.ai_installer = None
+
+        adv = QVBoxLayout()
+        adv.setSpacing(12)
+        for g_ in (g_ai, g4, g2, g1, g3):
+            adv.addWidget(g_)
+        adv.addLayout(seed_row)
+        adv.addStretch(1)
+        advw = QWidget()
+        advw.setObjectName("adv")
+        advw.setLayout(adv)
+        self.adv_panel = QScrollArea()
+        self.adv_panel.setWidget(advw)
+        self.adv_panel.setWidgetResizable(True)
+        self.adv_panel.setFrameShape(QFrame.NoFrame)
+        self.adv_panel.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.adv_panel.setFixedWidth(420)
+        self.adv_panel.setVisible(False)
+
+        # ============ intestazione + composizione
+        title = QLabel("CoriTailor")
+        title.setObjectName("title")
+        subtitle = QLabel("Da una voce sola a un coro intero!")
+        subtitle.setObjectName("bubble")
+        mascot = QLabel()
+        from PySide6.QtGui import QPixmap
+        pm = QPixmap(asset("mascot.png"))
+        if not pm.isNull():
+            pm = pm.scaled(152, 152, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+            pm.setDevicePixelRatio(2.0)
+            mascot.setPixmap(pm)
+        mascot.setFixedSize(76, 76)
+        self.btn_adv = QPushButton("⚙  Avanzate")
+        self.btn_adv.setObjectName("ghost")
+        self.btn_adv.setCheckable(True)
+        self.btn_adv.toggled.connect(self._toggle_adv)
+        head = QHBoxLayout()
+        head.setSpacing(12)
+        ht = QVBoxLayout()
+        ht.setSpacing(4)
+        ht.addWidget(title)
+        ht.addWidget(subtitle, 0, Qt.AlignLeft)
+        head.addWidget(mascot, 0, Qt.AlignVCenter)
+        head.addLayout(ht)
+        head.addStretch(1)
+        head.addWidget(self.btn_adv, 0, Qt.AlignTop)
+        self.tab_btns = {}
+        tabs = QHBoxLayout()
+        tabs.setSpacing(8)
+        for key_, label in (("coro", "🎶  Coro"), ("voci", "🎙  Voci")):
+            b = QPushButton(label)
+            b.setObjectName("tab")
+            b.setCheckable(True)
+            b.clicked.connect(lambda _=False, k=key_: self.show_page(k))
+            self.tab_btns[key_] = b
+            tabs.addWidget(b)
+        tabs.addStretch(1)
+
+        main = QVBoxLayout()
+        main.setSpacing(14)
+        main.addWidget(c1)
+        main.addWidget(c2)
+        main.addWidget(c3)
+        main.addStretch(1)
+        mainw = QWidget()
+        mainw.setLayout(main)
+        mainw.setMinimumWidth(560)
+        mscroll = QScrollArea()
+        mscroll.setWidget(mainw)
+        mscroll.setWidgetResizable(True)
+        mscroll.setFrameShape(QFrame.NoFrame)
+        mscroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+
+        self.pages = QStackedWidget()
+        self.pages.addWidget(mscroll)
+        self.pages.addWidget(self._build_voices_page())
+
+        left = QVBoxLayout()
+        left.setSpacing(12)
+        left.addLayout(head)
+        left.addLayout(tabs)
+        left.addWidget(self.pages, 1)
+        root = QHBoxLayout(self)
+        root.setContentsMargins(22, 18, 22, 18)
+        root.setSpacing(18)
+        root.addLayout(left, 1)
+        root.addWidget(self.adv_panel)
+        self.setPalette(dark_palette())
+        self.setAutoFillBackground(True)
+        self.setStyleSheet(STYLE)
+        self._ai_refresh()
+        self._sync_preset_buttons()
+        self.show_page("coro")
+        self._refresh_library()
+
+        # --- audio
+        # Su macOS si usa afplay (incluso nel sistema): affidabile e senza dipendenze.
+        # Altrove, QtMultimedia.
+        self.player = None
+        self.afplay = shutil.which("afplay") if sys.platform == "darwin" else None
+        self.proc = None
+        self.play_files = {}
+        self.play_len = 0.0
+        self.play_clock = QElapsedTimer()
+        self.play_timer = QTimer(self)
+        self.play_timer.setInterval(40)
+        self.play_timer.timeout.connect(self._tick)
+        self.gen_count = 0
+        if not self.afplay and HAVE_AUDIO:
+            try:
+                self.player = QMediaPlayer()
+                self.audio_out = QAudioOutput()
+                self.player.setAudioOutput(self.audio_out)
+                self.player.positionChanged.connect(self._pos)
+            except Exception:  # noqa: BLE001
+                self.player = None
+        self.can_play = bool(self.afplay) or self.player is not None
+        if not self.can_play:
+            for b in (self.btn_play_in, self.btn_play_out, self.btn_stop):
+                b.setEnabled(False)
+                b.setToolTip("Riproduzione non disponibile su questo sistema")
+
+        self._mode_changed()
+        self._refresh()
+
+    # --- aspetto
+    def _card(self, num, title):
+        card = QFrame()
+        card.setObjectName("card")
+        lay = QVBoxLayout(card)
+        lay.setContentsMargins(18, 14, 18, 16)
+        lay.setSpacing(10)
+        h = QHBoxLayout()
+        n = QLabel(num)
+        n.setObjectName("stepnum")
+        n.setFixedSize(30, 30)
+        n.setAlignment(Qt.AlignCenter)
+        t = QLabel(title)
+        t.setObjectName("cardtitle")
+        h.addWidget(n)
+        h.addWidget(t)
+        h.addStretch(1)
+        lay.addLayout(h)
+        card.body = lay
+        comic_shadow(card)
+        return card
+
+    def _pick_preset(self, k):
+        self.preset.setCurrentIndex(self.preset.findData(k))
+        self._sync_preset_buttons()
+        if k == "ai" and not ai_voices.is_installed() and self.ai_installer is None:
+            self.install_ai()
+
+    def _toggle_adv(self, on):
+        self.adv_panel.setVisible(on)
+        self.btn_adv.setText("✕  Chiudi" if on else "⚙  Avanzate")
+        if on and self.width() < 1060:
+            self.resize(1060, self.height())
+
+    def _sync_preset_buttons(self, *_):
+        cur = self.preset.currentData()
+        for k, b in self.preset_btns.items():
+            b.setChecked(k == cur)
+        ai = cur == "ai"
+        self.ai_count.setVisible(ai)
+        self.lbl_ai_count.setVisible(ai)
+        if hasattr(self, "lbl_ai_hint"):
+            n_lib = len(voice_library.list_voices())
+            self.lbl_ai_hint.setVisible(ai)
+            self.lbl_ai_hint.setText(
+                (f"💬 {n_lib} {'voce' if n_lib == 1 else 'voci'} nella tua libreria. " if n_lib else
+                 "💬 Libreria vuota: registra qualcuno nella scheda Voci (o uso voci integrate). ")
+                + "Ogni cantante richiede circa un minuto.")
+        if hasattr(self, "ai_status"):
+            ok = ai_voices.is_installed()
+            self.ai_status.setVisible(ai)
+            self.btn_ai_install.setVisible(ai and (not ok or self.ai_installer is not None))
+
+    # --- schede
+    def show_page(self, key):
+        self.pages.setCurrentIndex(0 if key == "coro" else 1)
+        for k, b in self.tab_btns.items():
+            b.setChecked(k == key)
+        if key == "voci":
+            self._refresh_library()
+        else:
+            self._sync_preset_buttons()
+
+    # --- take aggiuntive
+    def add_takes_dialog(self):
+        paths, _ = QFileDialog.getOpenFileNames(
+            self, "Altre take della stessa parte", "",
+            "Audio (*.wav *.aif *.aiff *.flac *.mp3 *.ogg *.m4a *.aac *.caf);;Tutti i file (*)")
+        if paths:
+            self.add_takes(paths)
+
+    def add_takes(self, paths):
+        errs = []
+        for p_ in paths:
+            try:
+                a, _ = load_mono(p_)
+                self.extra_takes.append((os.path.basename(p_), a))
+            except Exception as e:  # noqa: BLE001
+                errs.append(f"{os.path.basename(p_)}: {e}")
+        if errs:
+            QMessageBox.warning(self, "CoriTailor", "Non riesco a leggere:\n" + "\n".join(errs))
+        self._refresh()
+
+    def clear_takes(self):
+        self.extra_takes = []
+        self._refresh()
+
+    # --- pagina Voci (training)
+    def _build_voices_page(self):
+        self.rec = recorder.Recorder()
+        self.rec_audio = None
+        self.phrase_idx = 0
+        self.rec_timer = QTimer(self)
+        self.rec_timer.setInterval(50)
+        self.rec_timer.timeout.connect(self._rec_tick)
+
+        # scheda: registra
+        cR = self._card("A", "Registra una nuova voce")
+        intro = QLabel("Fai leggere questa frase ad alta voce alla persona, con energia, "
+                       "a 20–30 cm dal microfono. Servono 10–25 secondi.")
+        intro.setObjectName("muted")
+        intro.setWordWrap(True)
+        self.lbl_phrase = QLabel(voice_library.PHRASES[0])
+        self.lbl_phrase.setObjectName("phrase")
+        self.lbl_phrase.setWordWrap(True)
+        self.lbl_phrase.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        b_next = QPushButton("↻  Un'altra frase")
+        b_next.setObjectName("link")
+        b_next.clicked.connect(self._next_phrase)
+        self.btn_rec = QPushButton("●  Registra")
+        self.btn_rec.setObjectName("rec")
+        self.btn_rec.setMinimumHeight(52)
+        self.btn_rec.clicked.connect(self.toggle_record)
+        self.lbl_rec_time = QLabel("0:00")
+        self.lbl_rec_time.setObjectName("rectime")
+        self.lbl_rec_time.setFixedWidth(64)
+        self.lbl_rec_time.setAlignment(Qt.AlignCenter)
+        self.rec_level = QProgressBar()
+        self.rec_level.setRange(0, 1000)
+        self.rec_level.setTextVisible(False)
+        self.rec_level.setFixedHeight(8)
+        self.wave_rec = WaveformView("")
+        self.wave_rec.placeholder = "La registrazione comparirà qui"
+        self.wave_rec.setMinimumHeight(80)
+        self.btn_play_rec = QPushButton("▶  Riascolta")
+        self.btn_play_rec.setObjectName("ghost")
+        self.btn_play_rec.clicked.connect(lambda: self.play("rec"))
+        b_import = QPushButton("Importa da file…")
+        b_import.setObjectName("link")
+        b_import.clicked.connect(self._import_voice_dialog)
+        self.lbl_rec_msg = QLabel("")
+        self.lbl_rec_msg.setObjectName("muted")
+        self.lbl_rec_msg.setWordWrap(True)
+        self.ed_name = QLineEdit()
+        self.ed_name.setPlaceholderText("Nome della persona (es. Marco)")
+        self.rb_m = QRadioButton("Uomo")
+        self.rb_f = QRadioButton("Donna")
+        self.chk_consent = QCheckBox("Questa persona mi ha dato il consenso a usare la sua voce nei miei cori")
+        self.chk_consent.setObjectName("consent")
+        self.btn_save_voice = QPushButton("Salva nella libreria")
+        self.btn_save_voice.setObjectName("primary")
+        self.btn_save_voice.setMinimumHeight(44)
+        self.btn_save_voice.clicked.connect(self.save_voice)
+        for w_ in (self.ed_name, self.rb_m, self.rb_f, self.chk_consent):
+            sig = w_.textChanged if isinstance(w_, QLineEdit) else w_.toggled
+            sig.connect(lambda *_: self._refresh_rec_ui())
+
+        cR.body.addWidget(intro)
+        cR.body.addWidget(self.lbl_phrase)
+        cR.body.addWidget(b_next, 0, Qt.AlignLeft)
+        rr = QHBoxLayout()
+        rr.addWidget(self.btn_rec, 1)
+        rr.addWidget(self.lbl_rec_time)
+        cR.body.addLayout(rr)
+        cR.body.addWidget(self.rec_level)
+        cR.body.addWidget(self.wave_rec)
+        rp = QHBoxLayout()
+        rp.addWidget(self.btn_play_rec)
+        rp.addWidget(self.lbl_rec_msg, 1)
+        rp.addWidget(b_import)
+        cR.body.addLayout(rp)
+        fr = QFormLayout()
+        fr.setHorizontalSpacing(18)
+        fr.addRow("Nome", self.ed_name)
+        g_row = QHBoxLayout()
+        g_row.addWidget(self.rb_m)
+        g_row.addWidget(self.rb_f)
+        g_row.addStretch(1)
+        fr.addRow("Voce", g_row)
+        cR.body.addLayout(fr)
+        cR.body.addWidget(self.chk_consent)
+        cR.body.addWidget(self.btn_save_voice)
+        ok_rec, why = recorder.available()
+        if not ok_rec:
+            self.btn_rec.setEnabled(False)
+            self.btn_rec.setToolTip(why)
+            self.lbl_rec_msg.setText(why + " Puoi importare un file registrato altrove (es. Memo Vocali).")
+
+        # scheda: libreria
+        cL = self._card("B", "La tua libreria di voci")
+        self.lbl_lib = QLabel("")
+        self.lbl_lib.setObjectName("muted")
+        self.lbl_lib.setWordWrap(True)
+        self.lib_list = QListWidget()
+        self.lib_list.setMinimumHeight(150)
+        self.lib_list.itemDoubleClicked.connect(lambda *_: self._play_selected_voice())
+        b_lp = QPushButton("▶  Ascolta")
+        b_lp.setObjectName("ghost")
+        b_lp.clicked.connect(self._play_selected_voice)
+        b_ld = QPushButton("🗑  Elimina")
+        b_ld.setObjectName("ghost")
+        b_ld.clicked.connect(self._delete_selected_voice)
+        lb = QHBoxLayout()
+        lb.addWidget(b_lp)
+        lb.addWidget(b_ld)
+        lb.addStretch(1)
+        cL.body.addWidget(self.lbl_lib)
+        cL.body.addWidget(self.lib_list)
+        cL.body.addLayout(lb)
+
+        v = QVBoxLayout()
+        v.setSpacing(14)
+        v.addWidget(cR)
+        v.addWidget(cL)
+        v.addStretch(1)
+        w = QWidget()
+        w.setLayout(v)
+        sc = QScrollArea()
+        sc.setWidget(w)
+        sc.setWidgetResizable(True)
+        sc.setFrameShape(QFrame.NoFrame)
+        sc.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self._refresh_rec_ui()
+        return sc
+
+    def _next_phrase(self):
+        self.phrase_idx = (self.phrase_idx + 1) % len(voice_library.PHRASES)
+        self.lbl_phrase.setText(voice_library.PHRASES[self.phrase_idx])
+
+    def toggle_record(self):
+        if self.rec.recording:
+            self._stop_record()
+            return
+        self.stop()
+        try:
+            self.rec.start()
+        except Exception as e:  # noqa: BLE001
+            QMessageBox.warning(self, "CoriTailor",
+                                f"Non riesco ad aprire il microfono:\n{e}\n\nControlla in Impostazioni di Sistema → "
+                                "Privacy e sicurezza → Microfono che CoriTailor sia attivo.")
+            return
+        self.btn_rec.setText("■  Ferma")
+        self.btn_rec.setProperty("on", True)
+        self.btn_rec.style().unpolish(self.btn_rec)
+        self.btn_rec.style().polish(self.btn_rec)
+        self.lbl_rec_msg.setText("Sto registrando… leggi la frase.")
+        self.rec_timer.start()
+
+    def _stop_record(self):
+        self.rec_timer.stop()
+        raw = self.rec.stop()
+        self.btn_rec.setText("●  Registra di nuovo")
+        self.btn_rec.setProperty("on", False)
+        self.btn_rec.style().unpolish(self.btn_rec)
+        self.btn_rec.style().polish(self.btn_rec)
+        self.rec_level.setValue(0)
+        self._set_recording(voice_library.prepare(raw, INTERNAL_SR))
+
+    def _rec_tick(self):
+        sec = self.rec.seconds()
+        self.lbl_rec_time.setText(f"{int(sec) // 60}:{int(sec) % 60:02d}")
+        self.rec_level.setValue(int(min(1.0, self.rec.level()) * 1000))
+        if sec >= 30:
+            self._stop_record()
+
+    def _set_recording(self, audio):
+        self.rec_audio = audio
+        self.wave_rec.set_audio(audio if len(audio) else None)
+        ok, msg = voice_library.check(audio, INTERNAL_SR)
+        self.lbl_rec_msg.setText(("✓ " if ok else "⚠ ") + msg)
+        if len(audio):
+            self.gen_count += 1
+            pth = os.path.join(self.tmpdir, f"registrazione_{self.gen_count}.wav")
+            sf.write(pth, audio, INTERNAL_SR, subtype="PCM_16")
+            self.play_files["rec"] = (pth, len(audio) / INTERNAL_SR)
+        self._refresh_rec_ui()
+
+    def _import_voice_dialog(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Importa una voce", "",
+            "Audio (*.wav *.aif *.aiff *.flac *.mp3 *.m4a *.ogg *.caf);;Tutti i file (*)")
+        if path:
+            self.import_voice_file(path)
+
+    def import_voice_file(self, path):
+        try:
+            x, _ = load_mono(path)
+        except Exception as e:  # noqa: BLE001
+            QMessageBox.warning(self, "CoriTailor", str(e))
+            return
+        self._set_recording(voice_library.prepare(x, INTERNAL_SR))
+        if not self.ed_name.text().strip():
+            self.ed_name.setText(os.path.splitext(os.path.basename(path))[0][:30])
+
+    def _refresh_rec_ui(self):
+        if not hasattr(self, "btn_save_voice"):
+            return
+        have = self.rec_audio is not None and len(self.rec_audio) > 0
+        good = have and voice_library.check(self.rec_audio, INTERNAL_SR)[0]
+        ready = (good and bool(self.ed_name.text().strip())
+                 and (self.rb_m.isChecked() or self.rb_f.isChecked()) and self.chk_consent.isChecked())
+        self.btn_save_voice.setEnabled(ready)
+        self.btn_play_rec.setEnabled(have and getattr(self, "can_play", True))
+        if have and not ready and good:
+            self.btn_save_voice.setToolTip("Scrivi il nome, scegli Uomo/Donna e conferma il consenso")
+        else:
+            self.btn_save_voice.setToolTip("")
+
+    def save_voice(self):
+        try:
+            meta = voice_library.add_voice(self.ed_name.text(), "m" if self.rb_m.isChecked() else "f",
+                                           self.rec_audio, INTERNAL_SR, consent=self.chk_consent.isChecked())
+        except Exception as e:  # noqa: BLE001
+            QMessageBox.warning(self, "CoriTailor", str(e))
+            return
+        self.rec_audio = None
+        self.wave_rec.set_audio(None)
+        self.ed_name.clear()
+        for rb in (self.rb_m, self.rb_f):
+            rb.setAutoExclusive(False)
+            rb.setChecked(False)
+            rb.setAutoExclusive(True)
+        self.chk_consent.setChecked(False)
+        self.btn_rec.setText("●  Registra")
+        self.lbl_rec_time.setText("0:00")
+        self.lbl_rec_msg.setText(f"✓ {meta['name']} aggiunto alla libreria.")
+        self._next_phrase()
+        self._refresh_library()
+
+    def _refresh_library(self):
+        if not hasattr(self, "lib_list"):
+            return
+        voices = voice_library.list_voices()
+        self.lib_list.clear()
+        for v in voices:
+            g = "Uomo" if v.get("gender") == "m" else "Donna"
+            it = QListWidgetItem(f"{'♂' if v.get('gender') == 'm' else '♀'}  {v['name']}   ·   {g}   ·   "
+                                 f"{v.get('seconds', 0):.0f} s   ·   consenso ✓")
+            it.setData(Qt.UserRole, v)
+            self.lib_list.addItem(it)
+        n = len(voices)
+        self.lbl_lib.setText(
+            "Nessuna voce ancora: registra qui sopra le persone che vuoi nei tuoi cori." if n == 0 else
+            f"{n} {'voce' if n == 1 else 'voci'}. Nel “Coro IA” ogni voce diventa un cantante che canta la tua melodia.")
+        self._sync_preset_buttons()
+
+    def _selected_voice(self):
+        it = self.lib_list.currentItem()
+        return it.data(Qt.UserRole) if it else None
+
+    def _play_selected_voice(self):
+        v = self._selected_voice()
+        if v:
+            self.play_files["lib"] = (v["path"], v.get("seconds", 10))
+            self.play("lib")
+
+    def _delete_selected_voice(self):
+        v = self._selected_voice()
+        if not v:
+            return
+        r = QMessageBox.question(self, "CoriTailor", f"Elimino la voce di {v['name']} dalla libreria?\n"
+                                 "Il file viene cancellato definitivamente.")
+        if r == QMessageBox.Yes:
+            self.stop()
+            voice_library.remove_voice(v["id"])
+            self._refresh_library()
+
+    # --- cantanti IA
+    def _ai_refresh(self):
+        ok = ai_voices.is_installed()
+        busy = self.ai_installer is not None
+        if busy:
+            pass  # il testo lo aggiorna l'installazione
+        elif ok:
+            self.ai_status.setText("✓ Motore IA installato: viene usato solo con “Coro IA”.")
+        else:
+            self.ai_status.setText("Per il “Coro IA” serve il motore IA (una volta sola, ~4 GB).")
+        self.btn_ai_install.setVisible(not ok or busy)
+        self.btn_ai_install.setEnabled(not busy)
+        for w_ in (self.use_ai, self.ai_list, self.ai_quality, self.include_me, self.ai_count):
+            w_.setEnabled(ok and not busy)
+        if ok and not busy and not getattr(self, "_ai_preset_done", False) and hasattr(self, "preset"):
+            self._ai_preset_done = True
+            self.preset.setCurrentIndex(self.preset.findData("ai"))
+
+    def install_ai(self):
+        r = QMessageBox.question(
+            self, "CoriTailor",
+            "Installo il motore IA (Python 3.10, PyTorch, Seed-VC, Kokoro): circa 1,5 GB adesso e "
+            "~2,5 GB di modelli al primo coro. Serve internet e qualche minuto.\n\nProcedo?")
+        if r != QMessageBox.Yes:
+            return
+        self.ai_installer = InstallWorker()
+        self.ai_installer.line.connect(lambda m: self.ai_status.setText(m[-160:]))
+        self.ai_installer.done.connect(self._ai_installed)
+        self.ai_installer.start()
+        self._ai_refresh()
+
+    def _ai_installed(self, ok, err):
+        w_, self.ai_installer = self.ai_installer, None
+        if w_ is not None:
+            w_.wait(2000)
+            w_.deleteLater()
+        self._ai_refresh()
+        if not ok:
+            log = os.path.join(ai_voices.ai_dir(), "installazione-ia.log")
+            QMessageBox.warning(self, "CoriTailor", f"Installazione del motore IA non riuscita:\n\n{err[-800:]}\n\nDettagli: {log}")
+            self.ai_status.setText("Installazione non riuscita: riprova o mandami il file installazione-ia.log.")
+
+    def add_refs(self):
+        paths, _ = QFileDialog.getOpenFileNames(
+            self, "Voci di riferimento (una per cantante)", "",
+            "Audio (*.wav *.aif *.aiff *.flac *.mp3 *.m4a *.ogg);;Tutti i file (*)")
+        have = {self.ai_list.item(i).data(Qt.UserRole) for i in range(self.ai_list.count())}
+        for p_ in paths:
+            if p_ not in have:
+                it = self._ref_item(p_)
+                self.ai_list.addItem(it)
+
+
+    def _ref_item(self, path):
+        from PySide6.QtWidgets import QListWidgetItem
+        it = QListWidgetItem(os.path.basename(path))
+        it.setData(Qt.UserRole, path)
+        it.setToolTip(path)
+        return it
+
+    def ai_on(self):
+        return (self.preset.currentData() == "ai" and self.use_ai.isChecked()
+                and ai_voices.is_installed())
+
+    def ai_refs(self):
+        if not self.ai_on():
+            return []
+        return [self.ai_list.item(i).data(Qt.UserRole) for i in range(self.ai_list.count())]
+
+    # --- preset
+    def apply_preset(self):
+        if self.preset.currentData() == "gang":
+            P = GANG_PRESET
+        elif self.preset.currentData() == "ai":
+            P = AI_CHOIR_PRESET
+        else:
+            P = asdict(ChoirParams())  # valori di default del coro morbido
+        self.voices.s.setValue(int(P["voices"]))
+        self.mode.setCurrentIndex(0 if P["mode"] == "unison" else 1)
+        self.octave.s.setValue(int(round(P["octave_mix"] * 100 / self.octave.step)))
+        self.detune.s.setValue(int(P["detune_cents"]))
+        self.timing.s.setValue(int(P["timing_ms"]))
+        self.vibrato.s.setValue(int(P["vibrato_cents"]))
+        self.timbre.s.setValue(int(round(P["timbre_db"] / self.timbre.step)))
+        self.width_.s.setValue(int(round(P["stereo_width"] * 100 / self.width_.step)))
+        self.rev_mix.s.setValue(int(round(P["reverb_mix"] * 100 / self.rev_mix.step)))
+        self.rev_time.s.setValue(int(round(P["reverb_time"] / self.rev_time.step)))
+        self.dry.s.setValue(int(round(P["dry_mix"] * 100 / self.dry.step)))
+        self.formant.s.setValue(int(round(P["formant_var"] * 100 / self.formant.step)))
+        self.grit.s.setValue(int(round(P["grit"] * 100 / self.grit.step)))
+        self.comp.s.setValue(int(round(P["compression"] * 100 / self.comp.step)))
+        self.echo.s.setValue(int(round(P["echo"] * 100 / self.echo.step)))
+        self.syll.s.setValue(int(P["syllable_ms"]))
+        self.wobble.s.setValue(int(P["wobble_cents"]))
+        self.rough.s.setValue(int(round(P["roughness"] * 100 / self.rough.step)))
+
+    # --- stato dei controlli
+    def _mode_changed(self):
+        harm = self.mode.currentData() == "harmony"
+        for w in (self.style, self.key, self.scale, self.harm_level):
+            w.setEnabled(harm)
+
+    def _refresh(self):
+        busy = self.worker is not None
+        self.btn_gen.setEnabled(self.x is not None and not busy)
+        self.btn_cancel.setVisible(busy)
+        self.btn_open.setEnabled(not busy)
+        n_t = len(getattr(self, "extra_takes", []))
+        self.btn_add_takes.setEnabled(self.x is not None and not busy)
+        self.lbl_takes.setText("" if not n_t else f"{n_t} take aggiuntiv{'a' if n_t == 1 else 'e'}: "
+                               + ", ".join(n for n, _ in self.extra_takes)[:80])
+        self.btn_clear_takes.setVisible(n_t > 0 and not busy)
+        self.btn_save.setEnabled(self.result is not None and not busy)
+        have_player = self.can_play
+        self.btn_play_in.setEnabled(have_player and self.x is not None)
+        self.btn_play_out.setEnabled(have_player and self.result is not None)
+        self.btn_stop.setEnabled(have_player)
+
+    # --- file
+    def dragEnterEvent(self, e):
+        if e.mimeData().hasUrls():
+            e.acceptProposedAction()
+
+    def dropEvent(self, e):
+        urls = [u.toLocalFile() for u in e.mimeData().urls()]
+        if not urls:
+            return
+        if self.pages.currentIndex() == 1:
+            self.import_voice_file(urls[0])
+            return
+        self.load(urls[0])            # il primo file e' la tua voce
+        if len(urls) > 1:
+            self.add_takes(urls[1:])  # gli altri diventano take aggiuntive
+
+    def open_dialog(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Apri file audio", "",
+            "Audio (*.wav *.aif *.aiff *.flac *.mp3 *.ogg *.m4a *.aac *.caf);;Tutti i file (*)")
+        if path:
+            self.load(path)
+
+    def load(self, path):
+        try:
+            x, sr = load_mono(path)
+        except Exception as e:  # noqa: BLE001
+            QMessageBox.warning(self, "CoriTailor", str(e))
+            return
+        self.stop()
+        self.x, self.orig_sr, self.path = x, sr, path
+        self.result = None
+        self.wave_in.set_audio(x)
+        self.wave_out.set_audio(None)
+        self.gen_count += 1
+        orig_wav = os.path.join(self.tmpdir, f"originale_{self.gen_count}.wav")
+        sf.write(orig_wav, x, INTERNAL_SR, subtype="PCM_16")
+        self.play_files["in"] = (orig_wav, len(x) / INTERNAL_SR)
+        self.play_files.pop("out", None)
+        self.lbl_file.setText(f"{os.path.basename(path)} — {len(x) / INTERNAL_SR:.1f} s, {sr} Hz")
+        self.status.setText("")
+        self.bar.setValue(0)
+        self._refresh()
+
+    # --- generazione
+    def params(self) -> ChoirParams:
+        return ChoirParams(
+            voices=int(self.voices.value()),
+            mode=self.mode.currentData(),
+            harmony_style=self.style.currentData(),
+            key=self.key.currentData(),
+            scale=self.scale.currentData(),
+            harmony_level_db=self.harm_level.value(),
+            octave_mix=self.octave.value() / 100.0,
+            detune_cents=self.detune.value(),
+            timing_ms=self.timing.value(),
+            vibrato_cents=self.vibrato.value(),
+            timbre_db=self.timbre.value(),
+            stereo_width=self.width_.value() / 100.0,
+            reverb_mix=self.rev_mix.value() / 100.0,
+            reverb_time=self.rev_time.value(),
+            dry_mix=self.dry.value() / 100.0,
+            seed=int(self.seed.value()),
+            formant_var=self.formant.value() / 100.0,
+            grit=self.grit.value() / 100.0,
+            compression=self.comp.value() / 100.0,
+            echo=self.echo.value() / 100.0,
+            syllable_ms=self.syll.value(),
+            wobble_cents=self.wobble.value(),
+            roughness=self.rough.value() / 100.0,
+        )
+
+    def generate(self):
+        if self.x is None:
+            return
+        self.stop()
+        n_ai = int(self.ai_count.value()) if self.ai_on() else 0
+        self.worker = Worker(self.x, self.params(), n_ai=n_ai,
+                             ai_quality=self.ai_quality.currentData(),
+                             use_original=self.include_me.isChecked(),
+                             extra_takes=[a for _, a in self.extra_takes])
+        self.worker.progress.connect(self._progress)
+        self.worker.done.connect(self._done)
+        self.worker.failed.connect(self._failed)
+        self.worker.finished.connect(self._worker_finished)
+        self.worker.start()
+        self._refresh()
+
+    def _worker_finished(self):
+        # il thread e' davvero terminato: ora si puo' rilasciare in sicurezza
+        w, self.worker = self.worker, None
+        if w is not None:
+            w.deleteLater()
+        self._refresh()
+
+    def cancel(self):
+        if self.worker:
+            self.worker.cancel()
+
+    def _progress(self, f, msg):
+        self.bar.setValue(int(f * 1000))
+        self.status.setText(msg)
+
+    def _done(self, out, info):
+        self.result = out
+        self.wave_out.set_audio(out)
+        self.stop()
+        self.gen_count += 1  # nome nuovo a ogni generazione: niente file "vecchi" in cache
+        choir_wav = os.path.join(self.tmpdir, f"coro_{self.gen_count}.wav")
+        sf.write(choir_wav, np.clip(out, -1, 1), INTERNAL_SR, subtype="PCM_16")
+        self.play_files["out"] = (choir_wav, len(out) / INTERNAL_SR)
+        txt = f"Coro di {info['voices']} voci generato in {info['elapsed']:.1f} s."
+        if info.get("ai_singers") or info.get("extra_takes"):
+            txt += (f" Cantanti/take diversi: {info.get('takes', 1)}"
+                    f" ({info.get('ai_singers', 0)} IA, {info.get('extra_takes', 0)} take aggiuntive).")
+        if info.get("key"):
+            txt += f" Tonalità rilevata: {info['key']}."
+        self.status.setText(txt)
+        self.bar.setValue(1000)
+
+    def _failed(self, msg):
+        self.bar.setValue(0)
+        self.status.setText("Annullato." if not msg else "Errore: " + msg)
+        if msg:
+            QMessageBox.warning(self, "CoriTailor", msg)
+
+    # --- salvataggio
+    def save(self):
+        if self.result is None:
+            return
+        base = os.path.splitext(os.path.basename(self.path or "voce"))[0] + "_coro.wav"
+        start = os.path.join(os.path.dirname(self.path or ""), base)
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Salva il coro", start, "WAV 24 bit (*.wav);;FLAC (*.flac);;AIFF (*.aiff)")
+        if not path:
+            return
+        if not os.path.splitext(path)[1]:
+            path += ".wav"
+        try:
+            save_audio(path, self.result, INTERNAL_SR, self.orig_sr)
+            self.status.setText(f"Salvato: {path}")
+        except Exception as e:  # noqa: BLE001
+            QMessageBox.warning(self, "CoriTailor", f"Salvataggio non riuscito: {e}")
+
+    # --- riproduzione
+    def play(self, which):
+        if which not in self.play_files:
+            return
+        path, length = self.play_files[which]
+        if not os.path.exists(path):
+            return
+        self.stop()
+        self.active_view = {"in": self.wave_in, "out": self.wave_out,
+                            "rec": getattr(self, "wave_rec", None)}.get(which)
+        if self.afplay:
+            self.proc = QProcess(self)
+            self.proc.finished.connect(self._play_finished)
+            self.proc.start(self.afplay, [path])
+            self.play_len = length
+            self.play_clock.start()
+            self.play_timer.start()
+            self.status.setText("In ascolto: " + ("voce originale" if which == "in" else "coro"))
+        elif self.player is not None:
+            self.player.setSource(QUrl.fromLocalFile(path))
+            self.player.play()
+
+    def _tick(self):
+        if self.active_view is not None and self.play_len > 0:
+            self.active_view.set_playhead(min(1.0, self.play_clock.elapsed() / 1000.0 / self.play_len))
+
+    def _play_finished(self, *_):
+        self.play_timer.stop()
+        for w in (self.wave_in, self.wave_out, getattr(self, "wave_rec", None)):
+            if w is not None:
+                w.set_playhead(None)
+
+    def stop(self):
+        self.play_timer.stop()
+        if self.proc is not None:
+            try:
+                self.proc.finished.disconnect(self._play_finished)
+            except Exception:  # noqa: BLE001
+                pass
+            if self.proc.state() != QProcess.NotRunning:
+                self.proc.kill()
+                self.proc.waitForFinished(1000)
+            self.proc = None
+        if self.player is not None:
+            self.player.stop()
+        for w in (self.wave_in, self.wave_out, getattr(self, "wave_rec", None)):
+            if w is not None:
+                w.set_playhead(None)
+
+    def _pos(self, ms):
+        d = self.player.duration()
+        if self.active_view is not None and d > 0:
+            self.active_view.set_playhead(ms / d)
+
+    def closeEvent(self, e):
+        if getattr(self, "rec", None) is not None and self.rec.recording:
+            self.rec_timer.stop()
+            self.rec.stop()
+        self.stop()
+        if self.worker:
+            self.worker.cancel()
+            self.worker.wait(3000)
+        super().closeEvent(e)
+
+
+def run(argv=None):
+    from PySide6.QtGui import QFontDatabase, QFont, QIcon
+    ai_voices.migrate_legacy()
+    app = QApplication(argv or sys.argv)
+    app.setApplicationName("CoriTailor")
+    app.setApplicationDisplayName("CoriTailor")
+    app.setStyle("Fusion")
+    app.setPalette(app_palette())
+    fid = QFontDatabase.addApplicationFont(asset("Fredoka.ttf"))
+    fams = QFontDatabase.applicationFontFamilies(fid) if fid >= 0 else []
+    if fams:
+        app.setFont(QFont(fams[0], 14))
+    ico = asset("mascot.png")
+    if os.path.exists(ico):
+        app.setWindowIcon(QIcon(ico))
+    w = MainWindow()
+    w.show()
+    if len(sys.argv) > 1 and os.path.exists(sys.argv[-1]):
+        w.load(sys.argv[-1])
+    return app.exec()

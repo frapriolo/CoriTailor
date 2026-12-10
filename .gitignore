@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.venv/
+build/
+dist/
+build_assets/
+pkgroot/
+pkgout/
+release/
+*.wav
+!tests/*.wav
+.DS_Store
