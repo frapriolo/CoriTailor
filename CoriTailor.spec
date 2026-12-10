@@ -12,7 +12,10 @@ a = Analysis(
     pathex=["."],
     binaries=[(uv_bin, "bin")] if os.path.exists(uv_bin) else [],
     datas=[("coritailor/assets", "coritailor/assets")],
-    hiddenimports=["sounddevice", "soundfile", "scipy.signal"],
+    # importlib.resources/metadata: usati da scipy dentro moduli compilati, che PyInstaller
+    # non vede; con Python 3.9 (strumenti Apple) altrimenti restano fuori e l'app non parte.
+    hiddenimports=["sounddevice", "soundfile", "scipy.signal", "scipy.stats",
+                   "importlib.resources", "importlib.metadata"],
     excludes=["tkinter", "pkg_resources", "setuptools", "matplotlib", "IPython", "PySide6.QtWebEngineCore", "PySide6.QtQml",
               "PySide6.QtQuick", "PySide6.Qt3DCore", "PySide6.QtPdf"],
     noarchive=False,
