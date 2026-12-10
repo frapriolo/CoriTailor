@@ -7,9 +7,10 @@ if __name__ == "__main__":
     elif len(sys.argv) > 1 and sys.argv[1] == "--selftest":
         # prova automatica dell'app compilata: apre la finestra e la chiude
         from PySide6.QtWidgets import QApplication
-        from coritailor.gui import MainWindow, app_palette
+        from coritailor.gui import MainWindow, app_palette, load_fonts
         app = QApplication([])
         app.setPalette(app_palette())
+        load_fonts()
         w = MainWindow()
         w.show()
         app.processEvents()

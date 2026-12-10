@@ -35,83 +35,85 @@ NOTE_LABELS = {"C": "Do", "C#": "Do#", "D": "Re", "D#": "Re#", "E": "Mi", "F": "
                "F#": "Fa#", "G": "Sol", "G#": "Sol#", "A": "La", "A#": "La#", "B": "Si"}
 
 
-INK = "#1d1d24"
+INK = "#18181b"
+PAPER = "#f3eee4"
 
 STYLE = """
-QWidget { color: #1d1d24; font-family: "Fredoka"; font-size: 14px; }
-QLabel#title { font-size: 34px; font-weight: 700; color: #1d1d24; }
-QLabel#bubble { background: #ffffff; border: 2px solid #1d1d24; border-radius: 14px; padding: 4px 12px;
-                font-size: 13px; color: #1d1d24; }
-QLabel#muted { color: #6b6472; }
-QLabel#cardtitle { font-size: 19px; font-weight: 700; }
-QFrame#card { background: #ffffff; border: 3px solid #1d1d24; border-radius: 22px; }
-QFrame#card QLabel#stepnum { background: #ffd23f; color: #1d1d24; border: 2.5px solid #1d1d24;
-                             border-radius: 15px; font-weight: 700; font-size: 15px; }
-QWidget#adv, QWidget#page { background: transparent; }
-QGroupBox { background: #ffffff; border: 2.5px solid #1d1d24; border-radius: 16px;
-            margin-top: 20px; padding: 14px 10px 8px 10px; font-weight: 700; }
-QGroupBox::title { subcontrol-origin: margin; left: 14px; padding: 2px 10px; background: #ffd23f;
-                   border: 2px solid #1d1d24; border-radius: 10px; }
+QWidget { color: #18181b; font-size: 13px; }
+QLabel#title { font-family: "Bangers"; font-size: 34px; letter-spacing: 2px; color: #18181b; }
+QLabel#subtitle { color: #6b6570; font-size: 13px; }
+QLabel#muted { color: #6b6570; }
+QLabel#cardtitle { font-family: "Bangers"; font-size: 22px; letter-spacing: 1px; }
+QFrame#card { background: #fffdf8; border: 2px solid #18181b; border-radius: 12px; }
+QFrame#card QLabel#stepnum { background: #18181b; color: #f3eee4; border-radius: 12px;
+                             font-weight: 700; font-size: 12px; }
+QGroupBox { background: #fffdf8; border: 2px solid #18181b; border-radius: 10px;
+            margin-top: 18px; padding: 12px 10px 8px 10px; font-weight: 600; }
+QGroupBox::title { subcontrol-origin: margin; left: 12px; padding: 1px 8px; background: #e9b949;
+                   border: 2px solid #18181b; border-radius: 6px; }
 QGroupBox QLabel, QGroupBox QCheckBox { font-weight: 400; }
-QPushButton { background: #ffffff; border: 2.5px solid #1d1d24; border-radius: 14px;
-              padding: 8px 16px; font-weight: 600; }
-QPushButton:hover { background: #fff4d6; }
-QPushButton:pressed { background: #ffe9a8; }
-QPushButton:disabled { color: #a8a2ad; border-color: #c9c3cc; background: #f7f3ee; }
-QPushButton#primary { background: #ffd23f; border: 3px solid #1d1d24; border-radius: 18px;
-                      font-size: 21px; font-weight: 700; }
-QPushButton#primary:hover { background: #ffdc66; }
-QPushButton#primary:pressed { background: #f5c518; }
-QPushButton#primary:disabled { background: #f1ece4; color: #a8a2ad; border-color: #c9c3cc; }
-QPushButton#ghost { background: #ffffff; }
-QPushButton#link { background: transparent; border: none; color: #7a52ff; text-decoration: underline; padding: 4px; }
-QPushButton#preset { background: #ffffff; border: 3px solid #1d1d24; border-radius: 18px;
-                     font-size: 15px; font-weight: 700; padding: 10px; }
-QPushButton#preset:hover { background: #fff4d6; }
-QPushButton#preset[tint="cyan"]:checked { background: #3ec1d3; }
-QPushButton#preset[tint="pink"]:checked { background: #ff7aa2; }
-QPushButton#preset[tint="purple"]:checked { background: #a58bff; }
-QPushButton#tab { background: #ffffff; border: 2.5px solid #1d1d24; border-radius: 18px;
-                  padding: 8px 20px; font-weight: 700; }
-QPushButton#tab:checked { background: #1d1d24; color: #ffd23f; }
-QPushButton#rec { background: #ff5c5c; border: 3px solid #1d1d24; border-radius: 26px; color: white;
-                  font-size: 19px; font-weight: 700; }
-QPushButton#rec:hover { background: #ff7070; }
-QPushButton#rec[on="true"] { background: #ffffff; color: #ff3b3b; }
-QPushButton#rec:disabled { background: #f1ece4; color: #a8a2ad; border-color: #c9c3cc; }
-QFrame#card QLabel#phrase { font-size: 19px; color: #1d1d24; background: #fff8e6;
-                            border: 2.5px solid #1d1d24; border-radius: 18px; padding: 16px 18px; }
-QFrame#card QLabel#rectime { font-size: 20px; font-weight: 700; }
-QCheckBox#consent { font-weight: 700; }
-QSlider { min-height: 30px; }
-QSlider::groove:horizontal { height: 10px; background: #fff4d6; border: 2px solid #1d1d24; border-radius: 6px; }
-QSlider::sub-page:horizontal { background: #ff7aa2; border: 2px solid #1d1d24; border-radius: 6px; }
-QSlider::handle:horizontal { background: #ffffff; border: 3px solid #1d1d24; width: 18px; height: 18px;
-                             margin: -7px 0; border-radius: 12px; }
-QSlider::handle:horizontal:disabled { background: #e4dfe6; border-color: #a8a2ad; }
-QProgressBar { background: #fff4d6; border: 2px solid #1d1d24; border-radius: 6px; }
-QProgressBar::chunk { background: #ff7aa2; border-radius: 4px; }
-QComboBox, QSpinBox, QLineEdit { background: #ffffff; border: 2px solid #1d1d24; border-radius: 10px; padding: 5px 10px; }
-QComboBox QAbstractItemView { background: #ffffff; selection-background-color: #ffd23f; selection-color: #1d1d24; }
-QListWidget { background: #ffffff; border: 2px solid #1d1d24; border-radius: 12px; }
-QListWidget::item { padding: 9px 8px; border-bottom: 1px dashed #d8d2db; }
-QListWidget::item:selected { background: #ffd23f; color: #1d1d24; }
-QRadioButton, QCheckBox { spacing: 8px; }
+QPushButton { background: #fffdf8; border: 2px solid #18181b; border-radius: 9px;
+              padding: 6px 14px; font-weight: 600; }
+QPushButton:hover { background: #f7efdc; }
+QPushButton:pressed { background: #efe2c2; }
+QPushButton:disabled { color: #a9a3a8; border-color: #cbc5c0; background: #f6f2ea; }
+QPushButton#primary { background: #e9b949; border: 2px solid #18181b; border-radius: 10px;
+                      font-family: "Bangers"; font-size: 24px; letter-spacing: 1.5px; }
+QPushButton#primary:hover { background: #efc65f; }
+QPushButton#primary:pressed { background: #ddab35; }
+QPushButton#primary:disabled { background: #efe9de; color: #a9a3a8; border-color: #cbc5c0; }
+QPushButton#link { background: transparent; border: none; color: #4f5bd5; text-decoration: underline; padding: 2px; }
+QPushButton#preset { background: #fffdf8; border: 2px solid #18181b; border-radius: 10px;
+                     font-size: 13px; font-weight: 600; padding: 8px; text-align: center; }
+QPushButton#preset:hover { background: #f7efdc; }
+QPushButton#preset[tint="teal"]:checked { background: #2a9d8f; color: #ffffff; }
+QPushButton#preset[tint="coral"]:checked { background: #e4572e; color: #ffffff; }
+QPushButton#preset[tint="indigo"]:checked { background: #4f5bd5; color: #ffffff; }
+QPushButton#tab { background: #fffdf8; border: 2px solid #18181b; border-radius: 0px; padding: 6px 18px;
+                  font-weight: 700; }
+QPushButton#tab[pos="first"] { border-top-left-radius: 9px; border-bottom-left-radius: 9px; border-right: 1px solid #18181b; }
+QPushButton#tab[pos="last"] { border-top-right-radius: 9px; border-bottom-right-radius: 9px; border-left: 1px solid #18181b; }
+QPushButton#tab:checked { background: #18181b; color: #e9b949; }
+QPushButton#rec { background: #e4572e; border: 2px solid #18181b; border-radius: 10px; color: white;
+                  font-family: "Bangers"; font-size: 22px; letter-spacing: 1.5px; }
+QPushButton#rec:hover { background: #ea6a44; }
+QPushButton#rec[on="true"] { background: #fffdf8; color: #e4572e; }
+QPushButton#rec:disabled { background: #efe9de; color: #a9a3a8; border-color: #cbc5c0; }
+QFrame#card QLabel#phrase { font-size: 16px; color: #18181b; background: #fbf4e2;
+                            border: 2px solid #18181b; border-radius: 10px; padding: 12px 14px; }
+QFrame#card QLabel#rectime { font-size: 18px; font-weight: 700; }
+QCheckBox#consent { font-weight: 600; }
+QSlider { min-height: 26px; }
+QSlider::groove:horizontal { height: 6px; background: #efe7d6; border: 1.5px solid #18181b; border-radius: 4px; }
+QSlider::sub-page:horizontal { background: #18181b; border: 1.5px solid #18181b; border-radius: 4px; }
+QSlider::handle:horizontal { background: #e9b949; border: 2px solid #18181b; width: 14px; height: 14px;
+                             margin: -6px 0; border-radius: 9px; }
+QSlider::handle:horizontal:disabled { background: #e4dfe6; border-color: #a9a3a8; }
+QProgressBar { background: #efe7d6; border: 1.5px solid #18181b; border-radius: 4px; }
+QProgressBar::chunk { background: #e4572e; border-radius: 3px; }
+QComboBox, QSpinBox, QLineEdit { background: #fffdf8; border: 2px solid #18181b; border-radius: 8px; padding: 4px 8px; }
+QComboBox QAbstractItemView { background: #fffdf8; selection-background-color: #e9b949; selection-color: #18181b; }
+QListWidget { background: #fffdf8; border: 2px solid #18181b; border-radius: 10px; }
+QListWidget::item { padding: 7px 8px; border-bottom: 1px dashed #d6cfc4; }
+QListWidget::item:selected { background: #e9b949; color: #18181b; }
+QRadioButton, QCheckBox { spacing: 6px; }
 QScrollArea { background: transparent; border: none; }
-QScrollBar:vertical { background: transparent; width: 10px; }
-QScrollBar::handle:vertical { background: #1d1d24; border-radius: 5px; min-height: 30px; }
+QScrollArea > QWidget > QWidget { background: transparent; }
+QScrollBar:vertical { background: transparent; width: 8px; }
+QScrollBar::handle:vertical { background: #18181b; border-radius: 4px; min-height: 30px; }
 QScrollBar::add-line, QScrollBar::sub-line { height: 0; }
-QToolTip { background: #ffffff; color: #1d1d24; border: 2px solid #1d1d24; border-radius: 6px; }
+QToolTip { background: #fffdf8; color: #18181b; border: 1.5px solid #18181b; }
+QDialog { background: #f3eee4; }
 """
 
 
 def app_palette():
     from PySide6.QtGui import QPalette
     pal = QPalette()
-    c = {QPalette.Window: "#fff4de", QPalette.Base: "#ffffff", QPalette.AlternateBase: "#fff8e6",
-         QPalette.Button: "#ffffff", QPalette.Text: INK, QPalette.WindowText: INK,
-         QPalette.ButtonText: INK, QPalette.Highlight: "#ffd23f", QPalette.HighlightedText: INK,
-         QPalette.ToolTipBase: "#ffffff", QPalette.ToolTipText: INK, QPalette.PlaceholderText: "#a8a2ad"}
+    c = {QPalette.Window: PAPER, QPalette.Base: "#fffdf8", QPalette.AlternateBase: "#fbf4e2",
+         QPalette.Button: "#fffdf8", QPalette.Text: INK, QPalette.WindowText: INK,
+         QPalette.ButtonText: INK, QPalette.Highlight: "#e9b949", QPalette.HighlightedText: INK,
+         QPalette.ToolTipBase: "#fffdf8", QPalette.ToolTipText: INK, QPalette.PlaceholderText: "#a9a3a8"}
     for role, col in c.items():
         pal.setColor(role, QColor(col))
     return pal
@@ -120,7 +122,7 @@ def app_palette():
 dark_palette = app_palette  # compatibilita'
 
 
-def comic_shadow(w, dx=5, dy=5):
+def comic_shadow(w, dx=4, dy=4):
     """Ombra piena, senza sfocatura: l'effetto "vignetta"."""
     from PySide6.QtWidgets import QGraphicsDropShadowEffect
     e = QGraphicsDropShadowEffect(w)
@@ -175,20 +177,20 @@ class WaveformView(QWidget):
         p.setRenderHint(QPainter.Antialiasing)
         r = self.rect().adjusted(2, 2, -2, -2)
         path = QPainterPath()
-        path.addRoundedRect(r, 14, 14)
-        p.fillPath(path, QColor("#fff8e6"))
-        p.setPen(QPen(QColor(INK), 2.5))
+        path.addRoundedRect(r, 9, 9)
+        p.fillPath(path, QColor("#fbf7ef"))
+        p.setPen(QPen(QColor(INK), 2))
         p.drawPath(path)
         if self.env is None:
-            p.setPen(QColor("#8a8290"))
+            p.setPen(QColor("#8a838c"))
             p.drawText(self.rect(), Qt.AlignCenter, self.placeholder)
             return
         w, h = self.width(), self.height()
         mid = h / 2
         amp = (h - 24) / 2
         g = QLinearGradient(0, 0, w, 0)
-        g.setColorAt(0.0, QColor("#8c6cff"))
-        g.setColorAt(1.0, QColor("#ff5c8a"))
+        g.setColorAt(0.0, QColor("#4f5bd5"))
+        g.setColorAt(1.0, QColor("#e4572e"))
         p.setPen(QPen(g, 1))
         n = len(self.env)
         for x in range(12, w - 12):
@@ -324,7 +326,8 @@ class MainWindow(QWidget):
         super().__init__()
         self.setWindowTitle(f"CoriTailor {__version__}")
         self.setAcceptDrops(True)
-        self.resize(680, 860)
+        self.resize(1160, 700)
+        self.setMinimumSize(1000, 640)
 
         self.x = None
         self.orig_sr = INTERNAL_SR
@@ -343,22 +346,19 @@ class MainWindow(QWidget):
         self.lbl_file.setWordWrap(True)
         self.wave_in = WaveformView("")
         self.wave_in.placeholder = "⤓  Trascina qui il file audio"
-        self.wave_in.setMinimumHeight(110)
+        self.wave_in.setMinimumHeight(84)
         self.wave_in.setCursor(Qt.PointingHandCursor)
         self.wave_in.mousePressEvent = lambda e: self.open_dialog()
         self.btn_play_in = QPushButton("▶  Ascolta")
-        self.btn_play_in.setObjectName("ghost")
         self.btn_play_in.clicked.connect(lambda: self.play("in"))
         self.extra_takes = []  # [(nome, audio)]
-        self.btn_add_takes = QPushButton("＋ Aggiungi altre take")
-        self.btn_add_takes.setObjectName("ghost")
+        self.btn_add_takes = QPushButton("＋ Altre take")
         self.btn_add_takes.setToolTip("Altre passate della stessa parte (tue o di altri): "
                                       "il coro suona molto più vero e resta velocissimo")
         self.btn_add_takes.clicked.connect(self.add_takes_dialog)
         self.lbl_takes = QLabel("")
         self.lbl_takes.setObjectName("muted")
         self.btn_clear_takes = QPushButton("✕")
-        self.btn_clear_takes.setObjectName("ghost")
         self.btn_clear_takes.setFixedWidth(36)
         self.btn_clear_takes.setToolTip("Togli le take aggiuntive")
         self.btn_clear_takes.clicked.connect(self.clear_takes)
@@ -371,7 +371,7 @@ class MainWindow(QWidget):
         r1b.addWidget(self.btn_add_takes)
         r1b.addWidget(self.lbl_takes, 1)
         r1b.addWidget(self.btn_clear_takes)
-        c1.body.addWidget(self.wave_in)
+        c1.body.addWidget(self.wave_in, 1)
         c1.body.addLayout(r1)
         c1.body.addLayout(r1b)
 
@@ -386,15 +386,15 @@ class MainWindow(QWidget):
         self.preset_btns = {}
         pr = QHBoxLayout()
         pr.setSpacing(10)
-        for key_, icon, title, sub, tint in (
-                ("choir", "🎵", "Coro naturale", "morbido", "cyan"),
-                ("gang", "📣", "Gang vocal", "da stadio", "pink"),
-                ("ai", "✨", "Coro IA", "persone diverse", "purple")):
-            b = QPushButton(f"{icon}\n{title}\n{sub}")
+        for key_, title, sub, tint in (
+                ("choir", "Coro naturale", "morbido, compatto", "teal"),
+                ("gang", "Gang vocal", "da stadio", "coral"),
+                ("ai", "Coro IA", "persone diverse", "indigo")):
+            b = QPushButton(f"{title}\n{sub}")
             b.setObjectName("preset")
             b.setProperty("tint", tint)
             b.setCheckable(True)
-            b.setMinimumHeight(100)
+            b.setMinimumHeight(62)
             b.clicked.connect(lambda _=False, k=key_: self._pick_preset(k))
             self.preset_btns[key_] = b
             pr.addWidget(b)
@@ -415,7 +415,6 @@ class MainWindow(QWidget):
         self.ai_status.setWordWrap(True)
         self.ai_status.setObjectName("muted")
         self.btn_ai_install = QPushButton("Installa il motore IA")
-        self.btn_ai_install.setObjectName("ghost")
         self.btn_ai_install.clicked.connect(self.install_ai)
         ai_row = QHBoxLayout()
         ai_row.addWidget(self.ai_status, 1)
@@ -424,8 +423,8 @@ class MainWindow(QWidget):
         c2 = self._card("2", "Che coro vuoi?")
         c2.body.addLayout(pr)
         f_main = QFormLayout()
-        f_main.setHorizontalSpacing(18)
-        f_main.setVerticalSpacing(10)
+        f_main.setHorizontalSpacing(16)
+        f_main.setVerticalSpacing(4)
         f_main.addRow("Voci nel coro", self.voices)
         self.lbl_ai_count = QLabel("Cantanti IA")
         f_main.addRow(self.lbl_ai_count, self.ai_count)
@@ -437,13 +436,12 @@ class MainWindow(QWidget):
         c2.body.addLayout(ai_row)
 
         # ============ 3 · GENERA E ASCOLTA
-        self.btn_gen = QPushButton("Crea il coro!")
+        self.btn_gen = QPushButton("CREA IL CORO!")
         self.btn_gen.setObjectName("primary")
-        self.btn_gen.setMinimumHeight(58)
-        comic_shadow(self.btn_gen, 4, 4)
+        self.btn_gen.setMinimumHeight(54)
+        comic_shadow(self.btn_gen, 3, 3)
         self.btn_gen.clicked.connect(self.generate)
         self.btn_cancel = QPushButton("Annulla")
-        self.btn_cancel.setObjectName("ghost")
         self.btn_cancel.clicked.connect(self.cancel)
         self.btn_cancel.setVisible(False)
         self.bar = QProgressBar()
@@ -455,15 +453,12 @@ class MainWindow(QWidget):
         self.status.setWordWrap(True)
         self.wave_out = WaveformView("")
         self.wave_out.placeholder = "Il coro comparirà qui"
-        self.wave_out.setMinimumHeight(110)
+        self.wave_out.setMinimumHeight(150)
         self.btn_play_out = QPushButton("▶  Ascolta il coro")
-        self.btn_play_out.setObjectName("ghost")
         self.btn_play_out.clicked.connect(lambda: self.play("out"))
         self.btn_stop = QPushButton("■  Stop")
-        self.btn_stop.setObjectName("ghost")
         self.btn_stop.clicked.connect(self.stop)
         self.btn_save = QPushButton("⤓  Salva")
-        self.btn_save.setObjectName("ghost")
         self.btn_save.clicked.connect(self.save)
         c3 = self._card("3", "Genera e ascolta")
         g_row = QHBoxLayout()
@@ -472,7 +467,7 @@ class MainWindow(QWidget):
         c3.body.addLayout(g_row)
         c3.body.addWidget(self.bar)
         c3.body.addWidget(self.status)
-        c3.body.addWidget(self.wave_out)
+        c3.body.addWidget(self.wave_out, 1)
         t_row = QHBoxLayout()
         for b in (self.btn_play_out, self.btn_stop):
             t_row.addWidget(b)
@@ -593,71 +588,83 @@ class MainWindow(QWidget):
 
         self.ai_installer = None
 
-        adv = QVBoxLayout()
-        adv.setSpacing(12)
-        for g_ in (g_ai, g4, g2, g1, g3):
-            adv.addWidget(g_)
-        adv.addLayout(seed_row)
-        adv.addStretch(1)
-        advw = QWidget()
-        advw.setObjectName("adv")
-        advw.setLayout(adv)
-        self.adv_panel = QScrollArea()
-        self.adv_panel.setWidget(advw)
-        self.adv_panel.setWidgetResizable(True)
-        self.adv_panel.setFrameShape(QFrame.NoFrame)
-        self.adv_panel.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.adv_panel.setFixedWidth(420)
-        self.adv_panel.setVisible(False)
+        from PySide6.QtWidgets import QDialog, QGridLayout
+        self.adv_dialog = QDialog(self)
+        self.adv_dialog.setWindowTitle("Impostazioni avanzate")
+        grid = QGridLayout(self.adv_dialog)
+        grid.setContentsMargins(18, 10, 18, 16)
+        grid.setHorizontalSpacing(16)
+        grid.setVerticalSpacing(6)
+        col1 = QVBoxLayout()
+        col1.addWidget(g_ai)
+        col1.addWidget(g2)
+        col1.addStretch(1)
+        col2 = QVBoxLayout()
+        col2.addWidget(g4)
+        col2.addStretch(1)
+        col3 = QVBoxLayout()
+        col3.addWidget(g1)
+        col3.addWidget(g3)
+        col3.addLayout(seed_row)
+        col3.addStretch(1)
+        for i, c_ in enumerate((col1, col2, col3)):
+            grid.addLayout(c_, 0, i)
+            grid.setColumnStretch(i, 1)
+        self.adv_dialog.setStyleSheet(STYLE)
+        self.adv_dialog.setPalette(app_palette())
+        self.adv_dialog.resize(1080, 560)
 
         # ============ intestazione + composizione
-        title = QLabel("CoriTailor")
+        title = QLabel("CORITAILOR")
         title.setObjectName("title")
-        subtitle = QLabel("Da una voce sola a un coro intero!")
-        subtitle.setObjectName("bubble")
-        mascot = QLabel()
+        subtitle = QLabel("Da una voce sola a un coro intero")
+        subtitle.setObjectName("subtitle")
+        logo = QLabel()
         from PySide6.QtGui import QPixmap
-        pm = QPixmap(asset("mascot.png"))
+        pm = QPixmap(asset("logo.png"))
         if not pm.isNull():
-            pm = pm.scaled(152, 152, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+            pm = pm.scaled(96, 96, Qt.KeepAspectRatio, Qt.SmoothTransformation)
             pm.setDevicePixelRatio(2.0)
-            mascot.setPixmap(pm)
-        mascot.setFixedSize(76, 76)
+            logo.setPixmap(pm)
+        logo.setFixedSize(48, 48)
         self.btn_adv = QPushButton("⚙  Avanzate")
-        self.btn_adv.setObjectName("ghost")
-        self.btn_adv.setCheckable(True)
-        self.btn_adv.toggled.connect(self._toggle_adv)
+        self.btn_adv.clicked.connect(self._toggle_adv)
         head = QHBoxLayout()
-        head.setSpacing(12)
+        head.setSpacing(10)
         ht = QVBoxLayout()
-        ht.setSpacing(4)
+        ht.setSpacing(0)
         ht.addWidget(title)
-        ht.addWidget(subtitle, 0, Qt.AlignLeft)
-        head.addWidget(mascot, 0, Qt.AlignVCenter)
+        ht.addWidget(subtitle)
+        head.addWidget(logo, 0, Qt.AlignVCenter)
         head.addLayout(ht)
         head.addStretch(1)
-        head.addWidget(self.btn_adv, 0, Qt.AlignTop)
         self.tab_btns = {}
         tabs = QHBoxLayout()
-        tabs.setSpacing(8)
-        for key_, label in (("coro", "🎶  Coro"), ("voci", "🎙  Voci")):
+        tabs.setSpacing(0)
+        for i, (key_, label) in enumerate((("coro", "Coro"), ("voci", "Voci"))):
             b = QPushButton(label)
             b.setObjectName("tab")
+            b.setProperty("pos", "first" if i == 0 else "last")
             b.setCheckable(True)
             b.clicked.connect(lambda _=False, k=key_: self.show_page(k))
             self.tab_btns[key_] = b
             tabs.addWidget(b)
-        tabs.addStretch(1)
+        head.addLayout(tabs)
+        head.addSpacing(10)
+        head.addWidget(self.btn_adv)
 
-        main = QVBoxLayout()
-        main.setSpacing(14)
-        main.addWidget(c1)
-        main.addWidget(c2)
-        main.addWidget(c3)
-        main.addStretch(1)
+        # due colonne: a sinistra voce + tipo di coro, a destra genera e ascolta
+        main = QHBoxLayout()
+        main.setSpacing(18)
+        main.setContentsMargins(0, 0, 6, 6)  # spazio per le ombre
+        lcol = QVBoxLayout()
+        lcol.setSpacing(16)
+        lcol.addWidget(c1, 1)
+        lcol.addWidget(c2, 0)
+        main.addLayout(lcol, 11)
+        main.addWidget(c3, 9)
         mainw = QWidget()
         mainw.setLayout(main)
-        mainw.setMinimumWidth(560)
         mscroll = QScrollArea()
         mscroll.setWidget(mainw)
         mscroll.setWidgetResizable(True)
@@ -668,18 +675,13 @@ class MainWindow(QWidget):
         self.pages.addWidget(mscroll)
         self.pages.addWidget(self._build_voices_page())
 
-        left = QVBoxLayout()
-        left.setSpacing(12)
-        left.addLayout(head)
-        left.addLayout(tabs)
-        left.addWidget(self.pages, 1)
-        root = QHBoxLayout(self)
-        root.setContentsMargins(22, 18, 22, 18)
-        root.setSpacing(18)
-        root.addLayout(left, 1)
-        root.addWidget(self.adv_panel)
-        self.setPalette(dark_palette())
-        self.setAutoFillBackground(True)
+        root = QVBoxLayout(self)
+        root.setContentsMargins(20, 14, 20, 14)
+        root.setSpacing(12)
+        root.addLayout(head)
+        root.addWidget(self.pages, 1)
+        self.setPalette(app_palette())
+        self.setAutoFillBackground(False)
         self.setStyleSheet(STYLE)
         self._ai_refresh()
         self._sync_preset_buttons()
@@ -721,12 +723,12 @@ class MainWindow(QWidget):
         card = QFrame()
         card.setObjectName("card")
         lay = QVBoxLayout(card)
-        lay.setContentsMargins(18, 14, 18, 16)
-        lay.setSpacing(10)
+        lay.setContentsMargins(16, 10, 16, 14)
+        lay.setSpacing(8)
         h = QHBoxLayout()
         n = QLabel(num)
         n.setObjectName("stepnum")
-        n.setFixedSize(30, 30)
+        n.setFixedSize(24, 24)
         n.setAlignment(Qt.AlignCenter)
         t = QLabel(title)
         t.setObjectName("cardtitle")
@@ -744,11 +746,28 @@ class MainWindow(QWidget):
         if k == "ai" and not ai_voices.is_installed() and self.ai_installer is None:
             self.install_ai()
 
-    def _toggle_adv(self, on):
-        self.adv_panel.setVisible(on)
-        self.btn_adv.setText("✕  Chiudi" if on else "⚙  Avanzate")
-        if on and self.width() < 1060:
-            self.resize(1060, self.height())
+    def _toggle_adv(self, *_):
+        self.adv_dialog.show()
+        self.adv_dialog.raise_()
+        self.adv_dialog.activateWindow()
+
+    def paintEvent(self, e):
+        # carta color crema con retino a puntini, come nei fumetti stampati
+        p = QPainter(self)
+        if getattr(self, "_halftone", None) is None:
+            from PySide6.QtGui import QPixmap
+            tile = QPixmap(28, 28)
+            tile.fill(QColor(PAPER))
+            tp = QPainter(tile)
+            tp.setRenderHint(QPainter.Antialiasing)
+            tp.setPen(Qt.NoPen)
+            tp.setBrush(QColor(24, 24, 27, 22))
+            for (x, y) in ((7, 7), (21, 21)):
+                tp.drawEllipse(x - 1.6, y - 1.6, 3.2, 3.2)
+            tp.end()
+            self._halftone = tile
+        p.drawTiledPixmap(self.rect(), self._halftone)
+        p.end()
 
     def _sync_preset_buttons(self, *_):
         cur = self.preset.currentData()
@@ -827,7 +846,7 @@ class MainWindow(QWidget):
         b_next.clicked.connect(self._next_phrase)
         self.btn_rec = QPushButton("●  Registra")
         self.btn_rec.setObjectName("rec")
-        self.btn_rec.setMinimumHeight(52)
+        self.btn_rec.setMinimumHeight(46)
         self.btn_rec.clicked.connect(self.toggle_record)
         self.lbl_rec_time = QLabel("0:00")
         self.lbl_rec_time.setObjectName("rectime")
@@ -839,9 +858,8 @@ class MainWindow(QWidget):
         self.rec_level.setFixedHeight(8)
         self.wave_rec = WaveformView("")
         self.wave_rec.placeholder = "La registrazione comparirà qui"
-        self.wave_rec.setMinimumHeight(80)
+        self.wave_rec.setMinimumHeight(64)
         self.btn_play_rec = QPushButton("▶  Riascolta")
-        self.btn_play_rec.setObjectName("ghost")
         self.btn_play_rec.clicked.connect(lambda: self.play("rec"))
         b_import = QPushButton("Importa da file…")
         b_import.setObjectName("link")
@@ -857,7 +875,7 @@ class MainWindow(QWidget):
         self.chk_consent.setObjectName("consent")
         self.btn_save_voice = QPushButton("Salva nella libreria")
         self.btn_save_voice.setObjectName("primary")
-        self.btn_save_voice.setMinimumHeight(44)
+        self.btn_save_voice.setMinimumHeight(46)
         self.btn_save_voice.clicked.connect(self.save_voice)
         for w_ in (self.ed_name, self.rb_m, self.rb_f, self.chk_consent):
             sig = w_.textChanged if isinstance(w_, QLineEdit) else w_.toggled
@@ -871,20 +889,17 @@ class MainWindow(QWidget):
         rr.addWidget(self.lbl_rec_time)
         cR.body.addLayout(rr)
         cR.body.addWidget(self.rec_level)
-        cR.body.addWidget(self.wave_rec)
+        cR.body.addWidget(self.wave_rec, 1)
         rp = QHBoxLayout()
         rp.addWidget(self.btn_play_rec)
         rp.addWidget(self.lbl_rec_msg, 1)
         rp.addWidget(b_import)
         cR.body.addLayout(rp)
-        fr = QFormLayout()
-        fr.setHorizontalSpacing(18)
-        fr.addRow("Nome", self.ed_name)
-        g_row = QHBoxLayout()
-        g_row.addWidget(self.rb_m)
-        g_row.addWidget(self.rb_f)
-        g_row.addStretch(1)
-        fr.addRow("Voce", g_row)
+        fr = QHBoxLayout()
+        fr.setSpacing(10)
+        fr.addWidget(self.ed_name, 1)
+        fr.addWidget(self.rb_m)
+        fr.addWidget(self.rb_f)
         cR.body.addLayout(fr)
         cR.body.addWidget(self.chk_consent)
         cR.body.addWidget(self.btn_save_voice)
@@ -900,27 +915,25 @@ class MainWindow(QWidget):
         self.lbl_lib.setObjectName("muted")
         self.lbl_lib.setWordWrap(True)
         self.lib_list = QListWidget()
-        self.lib_list.setMinimumHeight(150)
+        self.lib_list.setMinimumHeight(120)
         self.lib_list.itemDoubleClicked.connect(lambda *_: self._play_selected_voice())
         b_lp = QPushButton("▶  Ascolta")
-        b_lp.setObjectName("ghost")
         b_lp.clicked.connect(self._play_selected_voice)
         b_ld = QPushButton("🗑  Elimina")
-        b_ld.setObjectName("ghost")
         b_ld.clicked.connect(self._delete_selected_voice)
         lb = QHBoxLayout()
         lb.addWidget(b_lp)
         lb.addWidget(b_ld)
         lb.addStretch(1)
         cL.body.addWidget(self.lbl_lib)
-        cL.body.addWidget(self.lib_list)
+        cL.body.addWidget(self.lib_list, 1)
         cL.body.addLayout(lb)
 
-        v = QVBoxLayout()
-        v.setSpacing(14)
-        v.addWidget(cR)
-        v.addWidget(cL)
-        v.addStretch(1)
+        v = QHBoxLayout()
+        v.setSpacing(18)
+        v.setContentsMargins(0, 0, 6, 6)
+        v.addWidget(cR, 3)
+        v.addWidget(cL, 2)
         w = QWidget()
         w.setLayout(v)
         sc = QScrollArea()
@@ -1400,6 +1413,12 @@ class MainWindow(QWidget):
         super().closeEvent(e)
 
 
+def load_fonts():
+    """Font dei titoli (lettering da fumetto). Il testo usa il font di sistema del Mac."""
+    from PySide6.QtGui import QFontDatabase
+    QFontDatabase.addApplicationFont(asset("Bangers.ttf"))
+
+
 def run(argv=None):
     from PySide6.QtGui import QFontDatabase, QFont, QIcon
     ai_voices.migrate_legacy()
@@ -1408,11 +1427,8 @@ def run(argv=None):
     app.setApplicationDisplayName("CoriTailor")
     app.setStyle("Fusion")
     app.setPalette(app_palette())
-    fid = QFontDatabase.addApplicationFont(asset("Fredoka.ttf"))
-    fams = QFontDatabase.applicationFontFamilies(fid) if fid >= 0 else []
-    if fams:
-        app.setFont(QFont(fams[0], 14))
-    ico = asset("mascot.png")
+    load_fonts()
+    ico = asset("logo.png")
     if os.path.exists(ico):
         app.setWindowIcon(QIcon(ico))
     w = MainWindow()

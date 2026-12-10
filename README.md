@@ -34,5 +34,5 @@ Scheda **Voci**: leggi la frase sullo schermo, premi **● Registra**, scrivi no
 
 ## Licenze di terze parti
 
-- Font **Fredoka** (SIL Open Font License, `coritailor/assets/OFL.txt`).
+- Font **Bangers** (SIL Open Font License, `coritailor/assets/OFL-Bangers.txt`).
 - Il motore IA scarica al primo uso **Seed-VC** (GPL-3.0), **Kokoro-82M** (Apache-2.0) e PyTorch: non sono inclusi nell'app.
