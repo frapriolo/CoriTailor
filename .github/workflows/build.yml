@@ -45,12 +45,15 @@ jobs:
   release:
     name: Pubblica gli installer
     needs: build
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: out
           merge-multiple: true
+      - name: Controlla cosa c'e' da pubblicare
+        run: ls -lh out || true
       - name: Release "latest" con link fissi
         env:
           GH_TOKEN: ${{ github.token }}
