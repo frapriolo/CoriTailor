@@ -29,6 +29,7 @@ Scheda **Voci**: leggi la frase sullo schermo, premi **● Registra**, scrivi no
 
 - Avvio da sorgenti: `run_mac.command` (oppure `python3 main.py`).
 - Test: `python tests/test_engine.py`.
+- Compilare sul proprio Mac (crea l'installer per quel Mac): `packaging/compila_sul_mio_mac.command`.
 - Compilazione app + installer: `packaging/build_mac.sh` (la usa anche GitHub Actions, `.github/workflows/build.yml`, su Mac Apple Silicon e Intel).
 
 ## Licenze di terze parti
