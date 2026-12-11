@@ -409,7 +409,7 @@ class MainWindow(QWidget):
         self.wave_in.setCursor(Qt.PointingHandCursor)
         self.wave_in.mousePressEvent = lambda e: self.open_dialog()
         self.btn_play_in = QPushButton("▶  Ascolta")
-        self.btn_play_in.clicked.connect(lambda: self.play("in"))
+        self.btn_play_in.clicked.connect(lambda: self.toggle_play("in"))
         self.extra_takes = []  # [(nome, audio)]
         self.btn_add_takes = QPushButton("＋ Altre take")
         self.btn_add_takes.setToolTip("Altre passate della stessa parte (tue o di altri): "
@@ -516,9 +516,7 @@ class MainWindow(QWidget):
         self.wave_out.placeholder = "Il coro comparirà qui"
         self.wave_out.setMinimumHeight(150)
         self.btn_play_out = QPushButton("▶  Ascolta il coro")
-        self.btn_play_out.clicked.connect(lambda: self.play("out"))
-        self.btn_stop = QPushButton("■  Stop")
-        self.btn_stop.clicked.connect(self.stop)
+        self.btn_play_out.clicked.connect(lambda: self.toggle_play("out"))
         self.btn_save = QPushButton("⤓  Salva")
         self.btn_save.clicked.connect(self.save)
         c3 = self._card("3", "Genera e ascolta")
@@ -530,8 +528,7 @@ class MainWindow(QWidget):
         c3.body.addWidget(self.status)
         c3.body.addWidget(self.wave_out, 1)
         t_row = QHBoxLayout()
-        for b in (self.btn_play_out, self.btn_stop):
-            t_row.addWidget(b)
+        t_row.addWidget(self.btn_play_out)
         t_row.addStretch(1)
         t_row.addWidget(self.btn_save)
         c3.body.addLayout(t_row)
@@ -675,6 +672,15 @@ class MainWindow(QWidget):
         for i, c_ in enumerate((col1, col2, col3)):
             grid.addLayout(c_, 0, i)
             grid.setColumnStretch(i, 1)
+        b_close_adv = QPushButton("Chiudi")
+        b_close_adv.setObjectName("primary")
+        b_close_adv.setMinimumWidth(140)
+        b_close_adv.setDefault(True)
+        b_close_adv.clicked.connect(self.adv_dialog.close)
+        close_row = QHBoxLayout()
+        close_row.addStretch(1)
+        close_row.addWidget(b_close_adv)
+        grid.addLayout(close_row, 1, 0, 1, 3)
         self.adv_dialog.setStyleSheet(STYLE)
         self.adv_dialog.setPalette(app_palette())
         self.adv_dialog.resize(1080, 560)
@@ -757,6 +763,7 @@ class MainWindow(QWidget):
         # Su macOS si usa afplay (incluso nel sistema): affidabile e senza dipendenze.
         # Altrove, QtMultimedia.
         self.player = None
+        self.playing = None
         self.afplay = shutil.which("afplay") if sys.platform == "darwin" else None
         self.proc = None
         self.play_files = {}
@@ -772,6 +779,8 @@ class MainWindow(QWidget):
                 self.audio_out = QAudioOutput()
                 self.player.setAudioOutput(self.audio_out)
                 self.player.positionChanged.connect(self._pos)
+                self.player.mediaStatusChanged.connect(
+                    lambda st: self._play_finished() if st == QMediaPlayer.EndOfMedia else None)
             except Exception:  # noqa: BLE001
                 self.player = None
         self.winsound = None
@@ -784,7 +793,7 @@ class MainWindow(QWidget):
                 self.winsound = None
         self.can_play = bool(self.afplay) or self.winsound is not None or self.player is not None
         if not self.can_play:
-            for b in (self.btn_play_in, self.btn_play_out, self.btn_stop):
+            for b in (self.btn_play_in, self.btn_play_out):
                 b.setEnabled(False)
                 b.setToolTip("Riproduzione non disponibile su questo sistema")
 
@@ -920,6 +929,18 @@ class MainWindow(QWidget):
         b_next = QPushButton("↻  Un'altra frase")
         b_next.setObjectName("link")
         b_next.clicked.connect(self._next_phrase)
+        # scelta dell'interfaccia audio e dell'ingresso (es. Fireface 802, ingresso 5)
+        self.cmb_in_dev = QComboBox()
+        self.cmb_in_dev.setToolTip("Interfaccia audio da cui registrare")
+        self.cmb_in_ch = QComboBox()
+        self.cmb_in_ch.setToolTip("Ingresso dell'interfaccia (il livello qui sotto si muove con l'ingresso scelto)")
+        self.cmb_in_ch.setMinimumWidth(130)
+        b_rescan = QPushButton("↻")
+        b_rescan.setToolTip("Aggiorna l'elenco (se hai appena collegato un'interfaccia)")
+        b_rescan.setFixedWidth(40)
+        b_rescan.clicked.connect(lambda: self._fill_input_devices(rescan=True))
+        self.cmb_in_dev.currentIndexChanged.connect(self._input_device_changed)
+        self.cmb_in_ch.currentIndexChanged.connect(self._save_input_choice)
         self.btn_rec = QPushButton("●  Registra")
         self.btn_rec.setObjectName("rec")
         self.btn_rec.setMinimumHeight(46)
@@ -936,7 +957,7 @@ class MainWindow(QWidget):
         self.wave_rec.placeholder = "La registrazione comparirà qui"
         self.wave_rec.setMinimumHeight(64)
         self.btn_play_rec = QPushButton("▶  Riascolta")
-        self.btn_play_rec.clicked.connect(lambda: self.play("rec"))
+        self.btn_play_rec.clicked.connect(lambda: self.toggle_play("rec"))
         b_import = QPushButton("Importa da file…")
         b_import.setObjectName("link")
         b_import.clicked.connect(self._import_voice_dialog)
@@ -957,9 +978,20 @@ class MainWindow(QWidget):
             sig = w_.textChanged if isinstance(w_, QLineEdit) else w_.toggled
             sig.connect(lambda *_: self._refresh_rec_ui())
 
-        cR.body.addWidget(intro)
+        ih = QHBoxLayout()
+        ih.addWidget(intro, 1)
+        ih.addWidget(b_next, 0, Qt.AlignBottom)
+        cR.body.addLayout(ih)
         cR.body.addWidget(self.lbl_phrase)
-        cR.body.addWidget(b_next, 0, Qt.AlignLeft)
+        ir = QHBoxLayout()
+        ir.setSpacing(8)
+        lbl_in = QLabel("🎙 Ingresso")
+        lbl_in.setObjectName("muted")
+        ir.addWidget(lbl_in)
+        ir.addWidget(self.cmb_in_dev, 1)
+        ir.addWidget(self.cmb_in_ch)
+        ir.addWidget(b_rescan)
+        cR.body.addLayout(ir)
         rr = QHBoxLayout()
         rr.addWidget(self.btn_rec, 1)
         rr.addWidget(self.lbl_rec_time)
@@ -979,8 +1011,11 @@ class MainWindow(QWidget):
         cR.body.addLayout(fr)
         cR.body.addWidget(self.chk_consent)
         cR.body.addWidget(self.btn_save_voice)
+        self._fill_input_devices()
         ok_rec, why = recorder.available()
         if not ok_rec:
+            for w_ in (self.cmb_in_dev, self.cmb_in_ch, b_rescan):
+                w_.setEnabled(False)
             self.btn_rec.setEnabled(False)
             self.btn_rec.setToolTip(why)
             self.lbl_rec_msg.setText(why + " Puoi importare un file registrato altrove (es. Memo Vocali).")
@@ -994,6 +1029,7 @@ class MainWindow(QWidget):
         self.lib_list.setMinimumHeight(120)
         self.lib_list.itemDoubleClicked.connect(lambda *_: self._play_selected_voice())
         b_lp = QPushButton("▶  Ascolta")
+        self.btn_play_lib = b_lp
         b_lp.clicked.connect(self._play_selected_voice)
         b_le = QPushButton("✎  Modifica")
         b_le.clicked.connect(self._edit_selected_voice)
@@ -1033,11 +1069,15 @@ class MainWindow(QWidget):
             return
         self.stop()
         try:
-            self.rec.start()
+            dev = self.cmb_in_dev.currentData()
+            self.rec.start(device=None if dev is None else dev["index"],
+                           channel=max(0, self.cmb_in_ch.currentIndex()))
         except Exception as e:  # noqa: BLE001
+            where = ("Impostazioni → Privacy e sicurezza → Microfono (accesso per le app desktop)" if IS_WIN
+                     else "Impostazioni di Sistema → Privacy e sicurezza → Microfono")
             QMessageBox.warning(self, "CoriTailor",
-                                f"Non riesco ad aprire il microfono:\n{e}\n\nControlla in Impostazioni di Sistema → "
-                                "Privacy e sicurezza → Microfono che CoriTailor sia attivo.")
+                                f"Non riesco ad aprire l'ingresso scelto:\n{e}\n\nControlla che l'interfaccia sia "
+                                f"collegata e in {where} che CoriTailor sia attivo.")
             return
         self.btn_rec.setText("■  Ferma")
         self.btn_rec.setProperty("on", True)
@@ -1045,6 +1085,56 @@ class MainWindow(QWidget):
         self.btn_rec.style().polish(self.btn_rec)
         self.lbl_rec_msg.setText("Sto registrando… leggi la frase.")
         self.rec_timer.start()
+
+    # --- ingresso audio
+    def _settings(self):
+        from PySide6.QtCore import QSettings
+        return QSettings("CoriTailor", "CoriTailor")
+
+    def _fill_input_devices(self, rescan=False):
+        if self.rec.recording:
+            return
+        devs = recorder.input_devices(rescan=rescan)
+        st = self._settings()
+        want = st.value("input/device", "")
+        self.cmb_in_dev.blockSignals(True)
+        self.cmb_in_dev.clear()
+        pick = 0
+        for i, d in enumerate(devs):
+            self.cmb_in_dev.addItem(d["label"] + ("  ·  predefinita" if d["default"] else ""), d)
+            if d["default"] and not want:
+                pick = i
+        for i, d in enumerate(devs):
+            if want and d["label"] == want:
+                pick = i
+        if not devs:
+            self.cmb_in_dev.addItem("Nessuna interfaccia con ingressi", None)
+        self.cmb_in_dev.setCurrentIndex(pick)
+        self.cmb_in_dev.blockSignals(False)
+        self._input_device_changed(restore=True)
+
+    def _input_device_changed(self, *_, restore=False):
+        d = self.cmb_in_dev.currentData()
+        n = d["channels"] if d else 1
+        st = self._settings()
+        self.cmb_in_ch.blockSignals(True)
+        self.cmb_in_ch.clear()
+        for c in range(n):
+            self.cmb_in_ch.addItem(f"Ingresso {c + 1}")
+        ch = int(st.value("input/channel", 0) or 0) if restore else 0
+        self.cmb_in_ch.setCurrentIndex(min(max(0, ch), n - 1))
+        self.cmb_in_ch.setEnabled(n > 1)
+        self.cmb_in_ch.blockSignals(False)
+        if not restore:
+            self._save_input_choice()
+
+    def _save_input_choice(self, *_):
+        d = self.cmb_in_dev.currentData()
+        if d is None:
+            return
+        st = self._settings()
+        st.setValue("input/device", d["label"])
+        st.setValue("input/channel", max(0, self.cmb_in_ch.currentIndex()))
 
     def _stop_record(self):
         self.rec_timer.stop()
@@ -1150,9 +1240,13 @@ class MainWindow(QWidget):
 
     def _play_selected_voice(self):
         v = self._selected_voice()
-        if v:
-            self.play_files["lib"] = (v["path"], v.get("seconds", 10))
-            self.play("lib")
+        if not v:
+            return
+        if self.playing == "lib" and self.play_files.get("lib", ("",))[0] == v["path"]:
+            self.stop()  # stessa voce: il pulsante fa da Stop
+            return
+        self.play_files["lib"] = (v["path"], v.get("seconds", 10))
+        self.play("lib")
 
     def _edit_selected_voice(self):
         v = self._selected_voice()
@@ -1332,7 +1426,6 @@ class MainWindow(QWidget):
         have_player = self.can_play
         self.btn_play_in.setEnabled(have_player and self.x is not None)
         self.btn_play_out.setEnabled(have_player and self.result is not None)
-        self.btn_stop.setEnabled(have_player)
 
     # --- file
     def dragEnterEvent(self, e):
@@ -1493,7 +1586,27 @@ class MainWindow(QWidget):
         except Exception as e:  # noqa: BLE001
             QMessageBox.warning(self, "CoriTailor", f"Salvataggio non riuscito: {e}")
 
-    # --- riproduzione
+    # --- riproduzione: ogni pulsante "Ascolta" diventa "Stop" mentre suona
+    playing = None
+    PLAY_LABELS = {"in": "▶  Ascolta", "out": "▶  Ascolta il coro", "rec": "▶  Riascolta", "lib": "▶  Ascolta"}
+
+    def _play_button(self, which):
+        return {"in": getattr(self, "btn_play_in", None), "out": getattr(self, "btn_play_out", None),
+                "rec": getattr(self, "btn_play_rec", None), "lib": getattr(self, "btn_play_lib", None)}.get(which)
+
+    def _set_playing(self, which):
+        self.playing = which
+        for k, label in self.PLAY_LABELS.items():
+            b = self._play_button(k)
+            if b is not None:
+                b.setText("■  Stop" if k == which else label)
+
+    def toggle_play(self, which):
+        if self.playing == which:
+            self.stop()
+        else:
+            self.play(which)
+
     def play(self, which):
         if which not in self.play_files:
             return
@@ -1503,6 +1616,7 @@ class MainWindow(QWidget):
         self.stop()
         self.active_view = {"in": self.wave_in, "out": self.wave_out,
                             "rec": getattr(self, "wave_rec", None)}.get(which)
+        self._set_playing(which)
         if getattr(self, "winsound", None) is not None:
             self.winsound.PlaySound(path, self.winsound.SND_FILENAME | self.winsound.SND_ASYNC)
             self.play_len = length
@@ -1531,12 +1645,14 @@ class MainWindow(QWidget):
 
     def _play_finished(self, *_):
         self.play_timer.stop()
+        self._set_playing(None)
         for w in (self.wave_in, self.wave_out, getattr(self, "wave_rec", None)):
             if w is not None:
                 w.set_playhead(None)
 
     def stop(self):
         self.play_timer.stop()
+        self._set_playing(None)
         if getattr(self, "winsound", None) is not None:
             try:
                 self.winsound.PlaySound(None, 0)
