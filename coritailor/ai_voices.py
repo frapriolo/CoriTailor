@@ -362,6 +362,7 @@ def octave_for(gender: str, source_median_hz: float) -> int:
     return 0
 
 
+PATCH_MARK_V2 = "# coritailor-patch-v2"
 PATCH_MARK = "# coromaker-patch-v1"  # nome storico: deve restare uguale (Seed-VC gia' corretto sui Mac)
 
 
@@ -379,6 +380,20 @@ def patch_seedvc():
         s = s.replace("elif torch.backends.mps.is_available():",
                       "elif torch.backends.mps.is_available() and os.environ.get(\"COROMAKER_DEVICE\") != \"cpu\":")
         s = PATCH_MARK + "\n" + s
+        open(inf, "w").write(s)
+    # v2: con torch 2.4 la GPU Apple non accetta torch.autocast(device_type="mps") -> si saltava
+    # sempre sul processore. In float32 l'autocast non serve: su MPS si usa un contesto vuoto.
+    # Sul processore Whisper in float16 e' lentissimo: li' si usa float32.
+    s = open(inf).read()
+    if PATCH_MARK_V2 not in s:
+        s = s.replace(
+            "with torch.autocast(device_type=device.type, dtype=torch.float16 if fp16 else torch.float32):",
+            "with (torch.autocast(device_type=device.type, dtype=torch.float16 if fp16 else torch.float32)"
+            " if device.type != \"mps\" else __import__(\"contextlib\").nullcontext()):")
+        s = s.replace(
+            "WhisperModel.from_pretrained(whisper_name, torch_dtype=torch.float16)",
+            "WhisperModel.from_pretrained(whisper_name, torch_dtype=(torch.float32 if device.type == \"cpu\" else torch.float16))")
+        s = PATCH_MARK_V2 + "\n" + s
         open(inf, "w").write(s)
     rm = os.path.join(base, "modules", "rmvpe.py")
     if os.path.exists(rm):
