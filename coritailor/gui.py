@@ -247,6 +247,46 @@ class Worker(QThread):
         self._cancel = True
 
     def run(self):
+        import faulthandler
+        import platform
+        import time as _t
+        self._dlog = None
+        self._t0 = _t.time()
+        self._last_msg = None
+        try:
+            os.makedirs(ai_voices.ai_dir(), exist_ok=True)
+            self._dlog = open(engine_log_path(), "w")
+            self._dlog.write(f"CoriTailor {__version__} | macOS {platform.mac_ver()[0]} | {platform.machine()} | "
+                             f"Python {platform.python_version()} | {len(self.x) / INTERNAL_SR:.1f} s audio | "
+                             f"cantanti IA {self.n_ai} | qualita' {self.ai_quality}\n")
+            self._dlog.flush()
+            # se qualcosa resta fermo, ogni 45 s scrive dove si trova ogni thread
+            faulthandler.dump_traceback_later(45, repeat=True, file=self._dlog)
+        except Exception:  # noqa: BLE001
+            self._dlog = None
+        try:
+            self._run()
+        finally:
+            if self._dlog is not None:
+                try:
+                    faulthandler.cancel_dump_traceback_later()
+                    self._dlog.write(f"[{_t.time() - self._t0:7.1f} s] FINE\n")
+                    self._dlog.close()
+                except Exception:  # noqa: BLE001
+                    pass
+
+    def _emit(self, f, m):
+        if self._dlog is not None and m != self._last_msg:
+            self._last_msg = m
+            try:
+                import time as _t
+                self._dlog.write(f"[{_t.time() - self._t0:7.1f} s] {m}\n")
+                self._dlog.flush()
+            except Exception:  # noqa: BLE001
+                pass
+        self.progress.emit(f, m)
+
+    def _run(self):
         try:
             ai_takes = []
             K = 0
@@ -258,7 +298,7 @@ class Worker(QThread):
                 if missing > 0:
                     def vbeat(sec):
                         m, s_ = divmod(int(sec), 60)
-                        self.progress.emit(0.0, f"Creo le voci integrate, {m}:{s_:02d} (solo la prima volta)")
+                        self._emit(0.0, f"Creo le voci integrate, {m}:{s_:02d} (solo la prima volta)")
                     singers += ai_voices.ensure_builtin_voices(missing, log=lambda m: None,
                                                                cancel=lambda: self._cancel, heartbeat=vbeat)
                 K = len(singers)
@@ -274,7 +314,7 @@ class Worker(QThread):
                         txt = f"Carico i modelli IA{extra}… {m}:{s_:02d}"
                     else:
                         txt = f"Cantante {k + 1} di {KK} ({singers[k][2]}) … {m}:{s_:02d}"
-                    self.progress.emit(span * k / max(1, KK), txt)
+                    self._emit(span * k / max(1, KK), txt)
 
                 ai_takes = ai_voices.convert_many(
                     self.x, [(ref, ai_voices.octave_for(g, med)) for ref, g, _ in singers],
@@ -284,7 +324,7 @@ class Worker(QThread):
             takes = ai_takes + self.extra_takes
             out, info = generate_choir(
                 self.x, self.params,
-                progress=lambda f, m: self.progress.emit(span + (1 - span) * f, m),
+                progress=lambda f, m: self._emit(span + (1 - span) * f, m),
                 cancel=lambda: self._cancel, takes=takes or None,
                 use_original=self.use_original or not takes)
             info["ai_singers"] = K
@@ -294,7 +334,14 @@ class Worker(QThread):
         except (Cancelled, ai_voices.AICancelled):
             self.failed.emit("")
         except Exception as e:  # noqa: BLE001
+            if self._dlog is not None:
+                import traceback
+                self._dlog.write(traceback.format_exc())
             self.failed.emit(str(e))
+
+
+def engine_log_path() -> str:
+    return os.path.join(ai_voices.ai_dir(), "ultimo-coro-motore.log")
 
 
 class InstallWorker(QThread):
@@ -1121,13 +1168,16 @@ class MainWindow(QWidget):
             self._refresh_library()
 
     def export_diagnostics(self):
-        src = ai_voices.log_path()
-        if not os.path.exists(src):
-            QMessageBox.information(self, "CoriTailor", "Non c'è ancora un registro: crea prima un coro IA.")
+        srcs = [p for p in (engine_log_path(), ai_voices.log_path()) if os.path.exists(p)]
+        if not srcs:
+            QMessageBox.information(self, "CoriTailor", "Non c'è ancora un registro: crea prima un coro.")
             return
         dst = os.path.expanduser("~/Desktop/CoriTailor-diagnostica.txt")
         try:
-            shutil.copy(src, dst)
+            with open(dst, "w") as out:
+                for p in srcs:
+                    out.write(f"===== {os.path.basename(p)} =====\n")
+                    out.write(open(p, errors="replace").read() + "\n")
             QMessageBox.information(self, "CoriTailor", f"Fatto: trovi il file sulla Scrivania\n{dst}")
         except Exception as e:  # noqa: BLE001
             QMessageBox.warning(self, "CoriTailor", str(e))
@@ -1387,6 +1437,8 @@ class MainWindow(QWidget):
         if info.get("ai_singers") or info.get("extra_takes"):
             txt += (f" Cantanti/take diversi: {info.get('takes', 1)}"
                     f" ({info.get('ai_singers', 0)} IA, {info.get('extra_takes', 0)} take aggiuntive).")
+        if info.get("skipped_takes"):
+            txt += f" {info['skipped_takes']} take IA saltate (inutilizzabili)."
         if info.get("key"):
             txt += f" Tonalità rilevata: {info['key']}."
         self.status.setText(txt)

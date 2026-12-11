@@ -11,7 +11,7 @@ from scipy.signal import butter, filtfilt
 T_MIN, T_MAX = 40, 700  # periodo in campioni (~63 Hz .. 1100 Hz a 44.1 kHz)
 
 
-def find_marks(x: np.ndarray, sr: int, f0: np.ndarray, voiced: np.ndarray, hop: int):
+def find_marks(x: np.ndarray, sr: int, f0: np.ndarray, voiced: np.ndarray, hop: int, cancel=None):
     """Marcatori pitch-sincroni. Ritorna (marks, periods) come liste di int."""
     n = len(x)
     nfr = len(f0)
@@ -26,6 +26,8 @@ def find_marks(x: np.ndarray, sr: int, f0: np.ndarray, voiced: np.ndarray, hop: 
     for _guard in range(4 * n // T_MIN + 16):  # tetto di sicurezza: mai piu' blocchi
         if t >= n:
             break
+        if cancel is not None and _guard % 2000 == 0:
+            cancel()
         k = min(int(t / hop + 0.5), nfr - 1)
         T = Tf[k]
         if voiced[k]:  # aggancio al picco locale del segnale filtrato

@@ -136,6 +136,13 @@ def _compress(bus, sr, amount):
     return out.astype(np.float32)
 
 
+TAKE_TIMEOUT_S = 30.0
+
+
+class _TakeTimeout(Exception):
+    pass
+
+
 def generate_choir(x, p: ChoirParams, progress: Callable | None = None, cancel: Callable | None = None,
                    takes=None, use_original: bool = True):
     """x: mono float a INTERNAL_SR. Ritorna (stereo float32 (n, 2), info).
@@ -181,15 +188,28 @@ def generate_choir(x, p: ChoirParams, progress: Callable | None = None, cancel: 
     srcs = []
     if use_original or not takes:
         srcs.append(dict(x=x, f0=f0, voiced=voiced, marks=marks, periods=periods, vstr=vstr))
+    skipped = 0
     for ti, t in enumerate(takes or []):
         _cancel()
         _prog(0.12, f"Analisi della take {ti + 1} di {len(takes)}...")
         t = np.nan_to_num(np.asarray(t, dtype=np.float32), nan=0.0, posinf=0.0, neginf=0.0)
         t = np.pad(t, (0, max(0, n - len(t))))[:n]
-        tf0, tv = pitch.estimate_f0(t, sr, cancel=_cancel)
-        if tv.sum() < 5:
-            continue  # take senza voce intonata: si salta
-        tm, tp = psola.find_marks(t, sr, tf0, tv, HOP)
+        t_start = time.time()
+
+        def _take_cancel():  # annullabile e con un tempo massimo: una take difficile si salta
+            _cancel()
+            if time.time() - t_start > TAKE_TIMEOUT_S:
+                raise _TakeTimeout()
+        try:
+            tf0, tv = pitch.estimate_f0(t, sr, cancel=_take_cancel)
+            if tv.sum() < 5:
+                skipped += 1
+                continue  # take senza voce intonata: si salta
+            tm, tp = psola.find_marks(t, sr, tf0, tv, HOP, cancel=_take_cancel)
+        except _TakeTimeout:
+            skipped += 1
+            _prog(0.12, f"Take {ti + 1} saltata (analisi troppo lunga)")
+            continue
         srcs.append(dict(x=t, f0=tf0, voiced=tv, marks=tm, periods=tp,
                          vstr=np.convolve(tv.astype(float), k, mode="same")))
     if not srcs:
@@ -354,6 +374,7 @@ def generate_choir(x, p: ChoirParams, progress: Callable | None = None, cancel: 
     info = {
         "voices": N,
         "takes": S,
+        "skipped_takes": skipped,
         "duration": n / sr,
         "elapsed": time.time() - t0,
         "key": None if key_info is None else f"{harmony.NOTE_NAMES[key_info[0]]} {'maggiore' if key_info[1] == 'major' else 'minore'}",
