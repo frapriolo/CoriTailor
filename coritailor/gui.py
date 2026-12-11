@@ -298,6 +298,10 @@ class Worker(QThread):
             if self.n_ai > 0:
                 # prima le voci registrate nella libreria, poi (se servono) quelle integrate
                 lib = voice_library.list_voices()
+                # se la libreria ha piu' voci dei cantanti richiesti, a ogni coro se ne pescano alcune a caso
+                if len(lib) > self.n_ai:
+                    import random
+                    lib = random.SystemRandom().sample(lib, self.n_ai)
                 singers = [(v["path"], v["gender"], v["name"]) for v in lib[: self.n_ai]]
                 missing = self.n_ai - len(singers)
                 if missing > 0:
@@ -333,6 +337,7 @@ class Worker(QThread):
                 cancel=lambda: self._cancel, takes=takes or None,
                 use_original=self.use_original or not takes)
             info["ai_singers"] = K
+            info["ai_names"] = [nm for _, _, nm in singers] if K else []
             info["extra_takes"] = len(self.extra_takes)
             info["ai_stats"] = dict(ai_voices.LAST_STATS) if K else None
             self.done.emit(out, info)
@@ -461,7 +466,9 @@ class MainWindow(QWidget):
         self.voices_spin.setVisible(False)
         self.dry = SliderRow(0, 100, 0, 5, "{:.0f}%", "Quanto si sente la tua voce sopra il coro")
         self.ai_count = SliderRow(1, 12, 3, 1, "{:.0f}",
-                                  "Cantanti IA: prima le voci della tua libreria, poi quelle integrate")
+                                  "Cantanti IA: voci della tua libreria (scelte a caso se sono di più), poi quelle integrate")
+        self.ai_count.s.valueChanged.connect(lambda *_: self._sync_preset_buttons()
+                                             if hasattr(self, "lbl_ai_hint") else None)
 
         # banner del motore IA
         self.ai_status = QLabel()
@@ -837,7 +844,9 @@ class MainWindow(QWidget):
             n_lib = len(voice_library.list_voices())
             self.lbl_ai_hint.setVisible(ai)
             self.lbl_ai_hint.setText(
-                (f"💬 {n_lib} {'voce' if n_lib == 1 else 'voci'} nella tua libreria. " if n_lib else
+                (f"💬 {n_lib} {'voce' if n_lib == 1 else 'voci'} nella tua libreria"
+                 + (f": a ogni coro ne scelgo {min(self.ai_count.s.value(), n_lib)} a caso. "
+                    if n_lib > self.ai_count.s.value() else ". ") if n_lib else
                  "💬 Libreria vuota: registra qualcuno nella scheda Voci (o uso voci integrate). ")
                 + (f"Sul tuo Mac: circa {ai_voices.last_seconds_per_singer():.0f} s per cantante."
                    if ai_voices.last_seconds_per_singer() else "Ogni cantante richiede circa un minuto."))
@@ -1442,6 +1451,8 @@ class MainWindow(QWidget):
         if info.get("ai_singers") or info.get("extra_takes"):
             txt += (f" Cantanti/take diversi: {info.get('takes', 1)}"
                     f" ({info.get('ai_singers', 0)} IA, {info.get('extra_takes', 0)} take aggiuntive).")
+        if info.get("ai_names"):
+            txt += " Cantanti scelti: " + ", ".join(info["ai_names"]) + "."
         if info.get("skipped_takes"):
             txt += f" {info['skipped_takes']} take IA saltate (inutilizzabili)."
         if info.get("key"):
