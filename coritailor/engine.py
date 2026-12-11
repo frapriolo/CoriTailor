@@ -184,7 +184,7 @@ def generate_choir(x, p: ChoirParams, progress: Callable | None = None, cancel: 
     for ti, t in enumerate(takes or []):
         _cancel()
         _prog(0.12, f"Analisi della take {ti + 1} di {len(takes)}...")
-        t = np.asarray(t, dtype=np.float32)
+        t = np.nan_to_num(np.asarray(t, dtype=np.float32), nan=0.0, posinf=0.0, neginf=0.0)
         t = np.pad(t, (0, max(0, n - len(t))))[:n]
         tf0, tv = pitch.estimate_f0(t, sr, cancel=_cancel)
         if tv.sum() < 5:

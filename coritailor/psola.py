@@ -15,13 +15,17 @@ def find_marks(x: np.ndarray, sr: int, f0: np.ndarray, voiced: np.ndarray, hop: 
     """Marcatori pitch-sincroni. Ritorna (marks, periods) come liste di int."""
     n = len(x)
     nfr = len(f0)
-    Tf = np.clip(sr / f0, T_MIN, T_MAX)
+    x = np.nan_to_num(np.asarray(x), nan=0.0, posinf=0.0, neginf=0.0)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        Tf = np.clip(np.nan_to_num(sr / np.asarray(f0, dtype=float), nan=T_MAX, posinf=T_MAX), T_MIN, T_MAX)
     b, a = butter(2, 1000.0 / (sr / 2.0))
     xl = filtfilt(b, a, x.astype(np.float64))
 
     marks, periods = [], []
     t = float(Tf[0])
-    while t < n:
+    for _guard in range(4 * n // T_MIN + 16):  # tetto di sicurezza: mai piu' blocchi
+        if t >= n:
+            break
         k = min(int(t / hop + 0.5), nfr - 1)
         T = Tf[k]
         if voiced[k]:  # aggancio al picco locale del segnale filtrato
@@ -29,6 +33,12 @@ def find_marks(x: np.ndarray, sr: int, f0: np.ndarray, voiced: np.ndarray, hop: 
             hi = min(int(t + 0.3 * T) + 1, n)
             if hi > lo:
                 t = lo + int(np.argmax(xl[lo:hi]))
+        # il marcatore deve sempre avanzare: con salti d'ottava (frequenti nelle voci IA)
+        # l'aggancio al picco poteva riportare indietro t e far girare il ciclo all'infinito
+        if marks and int(t) <= marks[-1] + T_MIN // 2:
+            t = marks[-1] + max(T_MIN // 2, 0.5 * T)
+            if t >= n:
+                break
         k = min(int(t / hop + 0.5), nfr - 1)
         T = Tf[k]
         marks.append(int(t))
