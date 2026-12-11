@@ -289,6 +289,7 @@ class Worker(QThread):
                 use_original=self.use_original or not takes)
             info["ai_singers"] = K
             info["extra_takes"] = len(self.extra_takes)
+            info["ai_stats"] = dict(ai_voices.LAST_STATS) if K else None
             self.done.emit(out, info)
         except (Cancelled, ai_voices.AICancelled):
             self.failed.emit("")
@@ -557,10 +558,13 @@ class MainWindow(QWidget):
         r_ai.addWidget(b_add)
         r_ai.addWidget(b_del)
         self.ai_quality = QComboBox()
-        self.ai_quality.addItem("Veloce (bozza)", "veloce")
-        self.ai_quality.addItem("Normale", "normale")
-        self.ai_quality.addItem("Alta (lenta)", "alta")
-        self.ai_quality.setCurrentIndex(1)
+        self.ai_quality.addItem("Turbo (la più veloce)", "turbo")
+        self.ai_quality.addItem("Bilanciata", "normale")
+        self.ai_quality.addItem("Massima (lenta)", "alta")
+        self.ai_quality.setCurrentIndex(0)
+        b_diag = QPushButton("Esporta diagnostica sulla Scrivania")
+        b_diag.setToolTip("Copia sulla Scrivania il registro dell'ultimo coro IA, da mandare a chi ti aiuta")
+        b_diag.clicked.connect(self.export_diagnostics)
         self.include_me = QCheckBox("Raddoppia anche la mia voce nel coro")
         self.include_me.setChecked(True)
         g_ai = QGroupBox("Cantanti IA")
@@ -571,6 +575,7 @@ class MainWindow(QWidget):
         q_row.addWidget(self.ai_quality, 1)
         v_ai.addLayout(q_row)
         v_ai.addWidget(self.include_me)
+        v_ai.addWidget(b_diag)
         self.ai_list.setVisible(False)  # sostituita dalla pagina Voci
 
         self.seed = QSpinBox()
@@ -782,7 +787,8 @@ class MainWindow(QWidget):
             self.lbl_ai_hint.setText(
                 (f"💬 {n_lib} {'voce' if n_lib == 1 else 'voci'} nella tua libreria. " if n_lib else
                  "💬 Libreria vuota: registra qualcuno nella scheda Voci (o uso voci integrate). ")
-                + "Ogni cantante richiede circa un minuto.")
+                + (f"Sul tuo Mac: circa {ai_voices.last_seconds_per_singer():.0f} s per cantante."
+                   if ai_voices.last_seconds_per_singer() else "Ogni cantante richiede circa un minuto."))
         if hasattr(self, "ai_status"):
             ok = ai_voices.is_installed()
             self.ai_status.setVisible(ai)
@@ -919,10 +925,13 @@ class MainWindow(QWidget):
         self.lib_list.itemDoubleClicked.connect(lambda *_: self._play_selected_voice())
         b_lp = QPushButton("▶  Ascolta")
         b_lp.clicked.connect(self._play_selected_voice)
+        b_le = QPushButton("✎  Modifica")
+        b_le.clicked.connect(self._edit_selected_voice)
         b_ld = QPushButton("🗑  Elimina")
         b_ld.clicked.connect(self._delete_selected_voice)
         lb = QHBoxLayout()
         lb.addWidget(b_lp)
+        lb.addWidget(b_le)
         lb.addWidget(b_ld)
         lb.addStretch(1)
         cL.body.addWidget(self.lbl_lib)
@@ -1074,6 +1083,54 @@ class MainWindow(QWidget):
         if v:
             self.play_files["lib"] = (v["path"], v.get("seconds", 10))
             self.play("lib")
+
+    def _edit_selected_voice(self):
+        v = self._selected_voice()
+        if not v:
+            QMessageBox.information(self, "CoriTailor", "Seleziona prima una voce nella lista.")
+            return
+        from PySide6.QtWidgets import QDialog, QDialogButtonBox
+        d = QDialog(self)
+        d.setWindowTitle("Modifica voce")
+        d.setStyleSheet(STYLE)
+        d.setPalette(app_palette())
+        lay = QVBoxLayout(d)
+        ed = QLineEdit(v["name"])
+        rm, rf = QRadioButton("Uomo"), QRadioButton("Donna")
+        (rm if v.get("gender") == "m" else rf).setChecked(True)
+        f = QFormLayout()
+        f.addRow("Nome", ed)
+        gr = QHBoxLayout()
+        gr.addWidget(rm)
+        gr.addWidget(rf)
+        gr.addStretch(1)
+        f.addRow("Voce", gr)
+        lay.addLayout(f)
+        bb = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
+        bb.button(QDialogButtonBox.Save).setText("Salva")
+        bb.button(QDialogButtonBox.Cancel).setText("Annulla")
+        bb.accepted.connect(d.accept)
+        bb.rejected.connect(d.reject)
+        lay.addWidget(bb)
+        d.resize(380, 140)
+        if d.exec():
+            try:
+                voice_library.update_voice(v["id"], ed.text(), "m" if rm.isChecked() else "f")
+            except Exception as e:  # noqa: BLE001
+                QMessageBox.warning(self, "CoriTailor", str(e))
+            self._refresh_library()
+
+    def export_diagnostics(self):
+        src = ai_voices.log_path()
+        if not os.path.exists(src):
+            QMessageBox.information(self, "CoriTailor", "Non c'è ancora un registro: crea prima un coro IA.")
+            return
+        dst = os.path.expanduser("~/Desktop/CoriTailor-diagnostica.txt")
+        try:
+            shutil.copy(src, dst)
+            QMessageBox.information(self, "CoriTailor", f"Fatto: trovi il file sulla Scrivania\n{dst}")
+        except Exception as e:  # noqa: BLE001
+            QMessageBox.warning(self, "CoriTailor", str(e))
 
     def _delete_selected_voice(self):
         v = self._selected_voice()
@@ -1316,6 +1373,17 @@ class MainWindow(QWidget):
         sf.write(choir_wav, np.clip(out, -1, 1), INTERNAL_SR, subtype="PCM_16")
         self.play_files["out"] = (choir_wav, len(out) / INTERNAL_SR)
         txt = f"Coro di {info['voices']} voci generato in {info['elapsed']:.1f} s."
+        st = info.get("ai_stats")
+        if st:
+            dev = {"mps": "GPU Apple", "cpu": "processore", "cuda": "GPU"}.get(str(st.get("device")), "—")
+            if st.get("fallback"):
+                dev = "processore (la GPU ha dato errore: manda la diagnostica)"
+            per = st.get("per_job") or []
+            if per:
+                txt += (f" IA: {dev}, {sum(per) / len(per):.0f} s per cantante"
+                        + (f" + {st['load_s']:.0f} s per caricare i modelli." if st.get("load_s") else "."))
+            elif st.get("cached"):
+                txt += " IA: cantanti già pronti (memoria), nessuna attesa."
         if info.get("ai_singers") or info.get("extra_takes"):
             txt += (f" Cantanti/take diversi: {info.get('takes', 1)}"
                     f" ({info.get('ai_singers', 0)} IA, {info.get('extra_takes', 0)} take aggiuntive).")

@@ -138,3 +138,19 @@ def remove_voice(vid: str):
         p = os.path.join(d, vid + ext)
         if os.path.exists(p):
             os.remove(p)
+
+
+def update_voice(vid: str, name: str, gender: str) -> dict:
+    """Cambia nome e genere di una voce gia' salvata."""
+    name = name.strip()
+    if not name:
+        raise ValueError("Il nome non può essere vuoto.")
+    if gender not in ("m", "f"):
+        raise ValueError("Scegli uomo o donna.")
+    p = os.path.join(library_dir(), vid + ".json")
+    meta = json.load(open(p))
+    meta.update(name=name, gender=gender)
+    with open(p, "w") as f:
+        json.dump(meta, f, ensure_ascii=False, indent=1)
+    meta["path"] = os.path.join(library_dir(), meta["file"])
+    return meta

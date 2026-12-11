@@ -92,7 +92,7 @@ for vid in ids:
 '''
 
 
-QUALITY_STEPS = {"veloce": 10, "normale": 30, "alta": 50}
+QUALITY_STEPS = {"turbo": 4, "veloce": 10, "normale": 10, "alta": 25}  # passaggi di diffusione
 
 
 class AICancelled(Exception):
@@ -390,7 +390,7 @@ def patch_seedvc():
             open(rm, "w").write(r)
 
 
-REF_MAX_S = 10  # Seed-VC elabora riferimento + take insieme: riferimento corto = molto piu' veloce
+REF_MAX_S = 6  # Seed-VC elabora riferimento + take insieme: riferimento corto = molto piu' veloce
 
 _BATCH_SCRIPT = r'''
 # Converte piu' cantanti caricando i modelli di Seed-VC UNA volta sola (CoriTailor).
@@ -407,29 +407,76 @@ def ns(j):
                      f0_condition=True, auto_f0_adjust=False, semi_tone_shift=int(j["semitones"]),
                      checkpoint=None, config=None, fp16=False)
 
+import time
 print("DISPOSITIVO", I.device, flush=True)
+t0 = time.time()
 models = I.load_models(ns(jobs[0]))
 I.load_models = lambda args: models
-print("MODELLI CARICATI", flush=True)
+print("MODELLI CARICATI secondi=%.1f" % (time.time() - t0), flush=True)
 for i, j in enumerate(jobs):
     print("JOB %d/%d" % (i + 1, len(jobs)), flush=True)
     os.makedirs(j["output"], exist_ok=True)
+    t1 = time.time()
     I.main(ns(j))
-    print("FATTO %d" % (i + 1), flush=True)
+    print("FATTO %d secondi=%.1f" % (i + 1, time.time() - t1), flush=True)
     gc.collect()
     if I.device.type == "mps":
         torch.mps.empty_cache()
 '''
 
 
-def convert_many(source: np.ndarray, singers, quality: str = "normale", log=print,
+LAST_STATS = {}
+
+
+def log_path() -> str:
+    return os.path.join(ai_dir(), "ultimo-coro.log")
+
+
+def stats_path() -> str:
+    return os.path.join(ai_dir(), "tempi.json")
+
+
+def last_seconds_per_singer():
+    try:
+        return float(json.load(open(stats_path())).get("per_singer", 0)) or None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def convert_many(source: np.ndarray, singers, quality: str = "turbo", log=print,
                  cancel=None, progress=None):
     """Fa cantare `source` (mono 44.1 kHz) a ogni cantante di `singers` = [(ref_path, semitoni)].
     Un solo processo, modelli caricati una volta. Ritorna una lista di array della stessa
     lunghezza di source. progress(k, K, secondi, fase) viene chiamato durante il lavoro."""
     if not is_installed():
         raise RuntimeError("Il motore IA non e' installato.")
-    steps = QUALITY_STEPS.get(quality, 30)
+    steps = QUALITY_STEPS.get(quality, 4)
+    LAST_STATS.clear()
+    LAST_STATS.update(device=None, fallback=False, load_s=None, per_job=[], cached=0, steps=steps)
+    os.makedirs(ai_dir(), exist_ok=True)
+    logf = open(log_path(), "w")
+    user_log = log
+
+    def log(m):  # noqa: F811  (tutto finisce anche nel registro)
+        logf.write(m + "\n")
+        logf.flush()
+        user_log(m)
+
+    log(f"CoriTailor: {len(singers)} cantanti, qualita' {quality} ({steps} passaggi), riferimento {REF_MAX_S} s")
+    try:
+        return _convert_many(source, singers, steps, log, cancel, progress)
+    finally:
+        log(f"STATISTICHE {json.dumps(LAST_STATS)}")
+        logf.close()
+        if LAST_STATS["per_job"]:
+            try:
+                json.dump({"per_singer": sum(LAST_STATS["per_job"]) / len(LAST_STATS["per_job"]),
+                           "device": LAST_STATS["device"], "steps": steps}, open(stats_path(), "w"))
+            except Exception:  # noqa: BLE001
+                pass
+
+
+def _convert_many(source, singers, steps, log, cancel, progress):
     cache = os.path.join(ai_dir(), "cache")
     os.makedirs(cache, exist_ok=True)
     K = len(singers)
@@ -449,6 +496,7 @@ def convert_many(source: np.ndarray, singers, quality: str = "normale", log=prin
             if os.path.exists(cached):
                 y, _ = load_mono(cached)
                 results[k] = _fit(y, len(source))
+                LAST_STATS["cached"] += 1
             else:
                 jobs.append(dict(k=k, source=src_wav, target=ref_wav, output=os.path.join(td, f"out{k}"),
                                  steps=steps, semitones=int(semis), cached=cached))
@@ -473,6 +521,11 @@ def convert_many(source: np.ndarray, singers, quality: str = "normale", log=prin
                     state["phase"] = "conversione"
                 elif line.startswith("DISPOSITIVO"):
                     state["device"] = line.split()[-1]
+                    LAST_STATS["device"] = state["device"]
+                elif line.startswith("MODELLI CARICATI secondi="):
+                    LAST_STATS["load_s"] = float(line.split("=")[-1])
+                elif line.startswith("FATTO ") and "secondi=" in line:
+                    LAST_STATS["per_job"].append(float(line.split("=")[-1]))
 
             def beat(sec):
                 if progress is not None:
@@ -490,6 +543,7 @@ def convert_many(source: np.ndarray, singers, quality: str = "normale", log=prin
                 raise
             pending = [j for j in jobs if not glob.glob(os.path.join(j["output"], "*.wav"))]
             log("La GPU Apple non supporta un passaggio: riprovo sul processore (piu' lento)...")
+            LAST_STATS["fallback"] = True
             run_jobs(pending, extra_env={"COROMAKER_DEVICE": "cpu"})
 
         for j in jobs:
