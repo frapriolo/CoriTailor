@@ -255,7 +255,12 @@ class Worker(QThread):
         self._last_msg = None
         try:
             os.makedirs(ai_voices.ai_dir(), exist_ok=True)
-            self._dlog = open(engine_log_path(), "w")
+            lp = engine_log_path()
+            if os.path.exists(lp) and os.path.getsize(lp) > 400_000:
+                os.replace(lp, lp + ".vecchio")
+            self._dlog = open(lp, "a")
+            import time as _tt
+            self._dlog.write("\n===== " + _tt.strftime("%Y-%m-%d %H:%M:%S") + " =====\n")
             self._dlog.write(f"CoriTailor {__version__} | macOS {platform.mac_ver()[0]} | {platform.machine()} | "
                              f"Python {platform.python_version()} | {len(self.x) / INTERNAL_SR:.1f} s audio | "
                              f"cantanti IA {self.n_ai} | qualita' {self.ai_quality}\n")
@@ -1168,7 +1173,7 @@ class MainWindow(QWidget):
             self._refresh_library()
 
     def export_diagnostics(self):
-        srcs = [p for p in (engine_log_path(), ai_voices.log_path()) if os.path.exists(p)]
+        srcs = [p for p in (ai_voices.stats_path(), engine_log_path(), ai_voices.log_path()) if os.path.exists(p)]
         if not srcs:
             QMessageBox.information(self, "CoriTailor", "Non c'è ancora un registro: crea prima un coro.")
             return

@@ -469,7 +469,11 @@ def convert_many(source: np.ndarray, singers, quality: str = "turbo", log=print,
     LAST_STATS.clear()
     LAST_STATS.update(device=None, fallback=False, load_s=None, per_job=[], cached=0, steps=steps)
     os.makedirs(ai_dir(), exist_ok=True)
-    logf = open(log_path(), "w")
+    lp = log_path()
+    if os.path.exists(lp) and os.path.getsize(lp) > 400_000:
+        os.replace(lp, lp + ".vecchio")
+    logf = open(lp, "a")  # si accumula: l'ultima conversione vera non si perde se poi tutto e' in cache
+    logf.write("\n===== " + time.strftime("%Y-%m-%d %H:%M:%S") + " =====\n")
     user_log = log
 
     def log(m):  # noqa: F811  (tutto finisce anche nel registro)

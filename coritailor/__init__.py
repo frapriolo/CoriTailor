@@ -1,3 +1,3 @@
 """CoriTailor - trasforma una voce singola in un coro."""
 
-__version__ = "2.2.3"
+__version__ = "2.2.4"
