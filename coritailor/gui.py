@@ -24,6 +24,7 @@ except Exception:  # pragma: no cover
     HAVE_AUDIO = False
 
 from . import __version__, ai_voices, recorder, voice_library
+from .sysinfo import IS_WIN, desktop_dir, system_name
 from .audio_io import INTERNAL_SR, load_mono, save_audio
 from dataclasses import asdict
 
@@ -258,10 +259,10 @@ class Worker(QThread):
             lp = engine_log_path()
             if os.path.exists(lp) and os.path.getsize(lp) > 400_000:
                 os.replace(lp, lp + ".vecchio")
-            self._dlog = open(lp, "a")
+            self._dlog = open(lp, "a", encoding="utf-8")
             import time as _tt
             self._dlog.write("\n===== " + _tt.strftime("%Y-%m-%d %H:%M:%S") + " =====\n")
-            self._dlog.write(f"CoriTailor {__version__} | macOS {platform.mac_ver()[0]} | {platform.machine()} | "
+            self._dlog.write(f"CoriTailor {__version__} | {system_name()} | {platform.machine()} | "
                              f"Python {platform.python_version()} | {len(self.x) / INTERNAL_SR:.1f} s audio | "
                              f"cantanti IA {self.n_ai} | qualita' {self.ai_quality}\n")
             self._dlog.flush()
@@ -362,7 +363,7 @@ class InstallWorker(QThread):
         logf = None
         try:
             os.makedirs(ai_voices.ai_dir(), exist_ok=True)
-            logf = open(os.path.join(ai_voices.ai_dir(), "installazione-ia.log"), "w")
+            logf = open(os.path.join(ai_voices.ai_dir(), "installazione-ia.log"), "w", encoding="utf-8")
 
             def log(m):
                 logf.write(m + "\n")
@@ -773,7 +774,15 @@ class MainWindow(QWidget):
                 self.player.positionChanged.connect(self._pos)
             except Exception:  # noqa: BLE001
                 self.player = None
-        self.can_play = bool(self.afplay) or self.player is not None
+        self.winsound = None
+        if IS_WIN:
+            try:
+                import winsound
+                self.winsound = winsound
+                self.player = None
+            except Exception:  # noqa: BLE001
+                self.winsound = None
+        self.can_play = bool(self.afplay) or self.winsound is not None or self.player is not None
         if not self.can_play:
             for b in (self.btn_play_in, self.btn_play_out, self.btn_stop):
                 b.setEnabled(False)
@@ -1186,12 +1195,12 @@ class MainWindow(QWidget):
         if not srcs:
             QMessageBox.information(self, "CoriTailor", "Non c'è ancora un registro: crea prima un coro.")
             return
-        dst = os.path.expanduser("~/Desktop/CoriTailor-diagnostica.txt")
+        dst = os.path.join(desktop_dir(), "CoriTailor-diagnostica.txt")
         try:
-            with open(dst, "w") as out:
+            with open(dst, "w", encoding="utf-8") as out:
                 for p in srcs:
                     out.write(f"===== {os.path.basename(p)} =====\n")
-                    out.write(open(p, errors="replace").read() + "\n")
+                    out.write(open(p, errors="replace", encoding="utf-8").read() + "\n")
             QMessageBox.information(self, "CoriTailor", f"Fatto: trovi il file sulla Scrivania\n{dst}")
         except Exception as e:  # noqa: BLE001
             QMessageBox.warning(self, "CoriTailor", str(e))
@@ -1494,7 +1503,13 @@ class MainWindow(QWidget):
         self.stop()
         self.active_view = {"in": self.wave_in, "out": self.wave_out,
                             "rec": getattr(self, "wave_rec", None)}.get(which)
-        if self.afplay:
+        if getattr(self, "winsound", None) is not None:
+            self.winsound.PlaySound(path, self.winsound.SND_FILENAME | self.winsound.SND_ASYNC)
+            self.play_len = length
+            self.play_clock.start()
+            self.play_timer.start()
+            self.status.setText("In ascolto: " + ("voce originale" if which == "in" else "coro"))
+        elif self.afplay:
             self.proc = QProcess(self)
             self.proc.finished.connect(self._play_finished)
             self.proc.start(self.afplay, [path])
@@ -1507,6 +1522,10 @@ class MainWindow(QWidget):
             self.player.play()
 
     def _tick(self):
+        if getattr(self, "winsound", None) is not None and self.play_len > 0 and \
+                self.play_clock.elapsed() / 1000.0 >= self.play_len:
+            self._play_finished()
+            return
         if self.active_view is not None and self.play_len > 0:
             self.active_view.set_playhead(min(1.0, self.play_clock.elapsed() / 1000.0 / self.play_len))
 
@@ -1518,6 +1537,11 @@ class MainWindow(QWidget):
 
     def stop(self):
         self.play_timer.stop()
+        if getattr(self, "winsound", None) is not None:
+            try:
+                self.winsound.PlaySound(None, 0)
+            except Exception:  # noqa: BLE001
+                pass
         if self.proc is not None:
             try:
                 self.proc.finished.disconnect(self._play_finished)

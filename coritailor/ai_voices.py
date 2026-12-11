@@ -24,6 +24,7 @@ import numpy as np
 import soundfile as sf
 
 from .audio_io import INTERNAL_SR, load_mono
+from .sysinfo import IS_MAC, IS_WIN, app_data_dir, exe_name, no_window_flags
 
 SEEDVC_COMMIT = "51383efd921027683c89e5348211d93ff12ac2a8"  # versione verificata
 SEEDVC_URL = f"https://github.com/Plachtaa/seed-vc/archive/{SEEDVC_COMMIT}.zip"
@@ -72,7 +73,7 @@ _GEN_SCRIPT = r'''
 import sys, os
 import numpy as np, soundfile as sf
 from kokoro import KPipeline
-out_dir, ids, text = sys.argv[1], sys.argv[2].split(","), open(sys.argv[3]).read()
+out_dir, ids, text = sys.argv[1], sys.argv[2].split(","), open(sys.argv[3], encoding="utf-8").read()
 pipes = {}
 for vid in ids:
     lang = vid[0]
@@ -103,12 +104,12 @@ def ai_dir() -> str:
     override = os.environ.get("CORITAILOR_AI_DIR")
     if override:
         return override
-    if sys.platform == "darwin":
-        return os.path.expanduser("~/Library/Application Support/CoriTailor/ai")
-    return os.path.expanduser("~/.local/share/coritailor/ai")
+    return os.path.join(app_data_dir(), "ai")
 
 
 def _venv_python() -> str:
+    if IS_WIN:
+        return os.path.join(ai_dir(), "venv", "Scripts", "python.exe")
     return os.path.join(ai_dir(), "venv", "bin", "python")
 
 
@@ -130,7 +131,8 @@ def _env():
         HF_HOME=os.path.join(ai_dir(), "hf"),
         TOKENIZERS_PARALLELISM="false",
     )
-    env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:" + env.get("PATH", "")
+    if IS_MAC:
+        env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:" + env.get("PATH", "")
     return env
 
 
@@ -139,8 +141,9 @@ def _run(cmd, log, cancel=None, cwd=None, heartbeat=None, extra_env=None):
     log("$ " + " ".join(os.path.basename(c) if i == 0 else c for i, c in enumerate(cmd)))
     env = _env()
     env.update(extra_env or {})
-    proc = subprocess.Popen(cmd, cwd=cwd, env=env, stdout=subprocess.PIPE,
-                            stderr=subprocess.STDOUT, text=True, bufsize=1)
+    proc = subprocess.Popen(cmd, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
+                            bufsize=1, creationflags=no_window_flags())
     import queue
     import threading
 
@@ -194,7 +197,8 @@ def _run(cmd, log, cancel=None, cwd=None, heartbeat=None, extra_env=None):
 def _download(url, dest, log):
     log(f"Scarico {url}")
     if shutil.which("curl"):
-        subprocess.run(["curl", "-fsSL", "--retry", "3", "-o", dest, url], check=True, env=_env())
+        subprocess.run(["curl", "-fsSL", "--retry", "3", "-o", dest, url], check=True, env=_env(),
+                       stdin=subprocess.DEVNULL, creationflags=no_window_flags())
     else:
         import urllib.request
         urllib.request.urlretrieve(url, dest)
@@ -207,9 +211,9 @@ def _uv_cmd(log, cancel=None):
     cands = [env_uv] if env_uv else []
     if getattr(sys, "frozen", False):
         base = getattr(sys, "_MEIPASS", os.path.dirname(sys.executable))
-        cands += [os.path.join(base, "bin", "uv"),
+        cands += [os.path.join(base, "bin", exe_name("uv")),
                   os.path.join(os.path.dirname(sys.executable), "..", "Resources", "bin", "uv")]
-    cands.append(os.path.join(ai_dir(), "bin", "uv"))
+    cands.append(os.path.join(ai_dir(), "bin", exe_name("uv")))
     for c in cands:
         if c and os.path.isfile(c) and os.access(c, os.X_OK):
             return [os.path.abspath(c)]
@@ -219,10 +223,20 @@ def _uv_cmd(log, cancel=None):
     # app installata senza uv incluso: lo scarico (binario ufficiale di Astral)
     import platform
     import tarfile
-    arch = "aarch64" if platform.machine() == "arm64" else "x86_64"
-    url = f"https://github.com/astral-sh/uv/releases/latest/download/uv-{arch}-apple-darwin.tar.gz"
     dest = os.path.join(ai_dir(), "bin")
     os.makedirs(dest, exist_ok=True)
+    if IS_WIN:
+        url = "https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip"
+        with tempfile.TemporaryDirectory() as td:
+            zp = os.path.join(td, "uv.zip")
+            _download(url, zp, log)
+            with zipfile.ZipFile(zp) as zf:
+                name = next(n for n in zf.namelist() if n.endswith("uv.exe"))
+                with zf.open(name) as src, open(os.path.join(dest, "uv.exe"), "wb") as out:
+                    shutil.copyfileobj(src, out)
+        return [os.path.join(dest, "uv.exe")]
+    arch = "aarch64" if platform.machine() == "arm64" else "x86_64"
+    url = f"https://github.com/astral-sh/uv/releases/latest/download/uv-{arch}-apple-darwin.tar.gz"
     with tempfile.TemporaryDirectory() as td:
         tgz = os.path.join(td, "uv.tar.gz")
         _download(url, tgz, log)
@@ -305,12 +319,23 @@ def install(log=print, cancel=None):
 
     log("5/5  Installo PyTorch e le librerie (qualche minuto, ~1 GB)...")
     req = os.path.join(base, "requirements-coritailor.txt")
-    with open(req, "w") as f:
+    with open(req, "w", encoding="utf-8") as f:
         f.write(REQUIREMENTS)
+    if IS_WIN and shutil.which("nvidia-smi"):
+        # PC con scheda video NVIDIA: PyTorch con CUDA, molto piu' veloce del processore
+        log("     Scheda video NVIDIA trovata: installo PyTorch per la GPU (~2.5 GB)...")
+        try:
+            _run(uv + ["pip", "install", "--python", _venv_python(),
+                       "--index-url", "https://download.pytorch.org/whl/cu121",
+                       "torch==2.4.1+cu121", "torchaudio==2.4.1+cu121"], log, cancel)
+        except AICancelled:
+            raise
+        except Exception as e:  # noqa: BLE001
+            log(f"     PyTorch per la GPU non installato ({e}): uso il processore.")
     _run(uv + ["pip", "install", "--python", _venv_python(), "-r", req], log, cancel)
 
     patch_seedvc()
-    with open(flag, "w") as f:
+    with open(flag, "w", encoding="utf-8") as f:
         f.write(SEEDVC_COMMIT)
     log("Motore IA pronto.")
 
@@ -338,10 +363,10 @@ def ensure_builtin_voices(n: int, log=print, cancel=None, heartbeat=None):
     if missing:
         os.makedirs(voices_dir(), exist_ok=True)
         script = os.path.join(ai_dir(), "genera_voci.py")
-        with open(script, "w") as f:
+        with open(script, "w", encoding="utf-8") as f:
             f.write(_GEN_SCRIPT)
         txt = os.path.join(ai_dir(), "testo_voci.txt")
-        with open(txt, "w") as f:
+        with open(txt, "w", encoding="utf-8") as f:
             f.write(_REF_TEXT)
         log(f"Creo {len(missing)} voci del coro (la prima volta scarica ~330 MB)...")
         _run([_venv_python(), script, voices_dir(), ",".join(missing), txt], log, cancel,
@@ -373,18 +398,18 @@ def patch_seedvc():
     import re
     base = _seedvc_dir()
     inf = os.path.join(base, "inference.py")
-    s = open(inf).read()
+    s = open(inf, encoding="utf-8").read()
     if PATCH_MARK not in s:
         s = re.sub(r"torch\.from_numpy\(([A-Za-z_0-9]+)\)\.to\(device\)",
                    r"torch.from_numpy(\1).float().to(device)", s)
         s = s.replace("elif torch.backends.mps.is_available():",
                       "elif torch.backends.mps.is_available() and os.environ.get(\"COROMAKER_DEVICE\") != \"cpu\":")
         s = PATCH_MARK + "\n" + s
-        open(inf, "w").write(s)
+        open(inf, "w", encoding="utf-8").write(s)
     # v2: con torch 2.4 la GPU Apple non accetta torch.autocast(device_type="mps") -> si saltava
     # sempre sul processore. In float32 l'autocast non serve: su MPS si usa un contesto vuoto.
     # Sul processore Whisper in float16 e' lentissimo: li' si usa float32.
-    s = open(inf).read()
+    s = open(inf, encoding="utf-8").read()
     if PATCH_MARK_V2 not in s:
         s = s.replace(
             "with torch.autocast(device_type=device.type, dtype=torch.float16 if fp16 else torch.float32):",
@@ -394,15 +419,15 @@ def patch_seedvc():
             "WhisperModel.from_pretrained(whisper_name, torch_dtype=torch.float16)",
             "WhisperModel.from_pretrained(whisper_name, torch_dtype=(torch.float32 if device.type == \"cpu\" else torch.float16))")
         s = PATCH_MARK_V2 + "\n" + s
-        open(inf, "w").write(s)
+        open(inf, "w", encoding="utf-8").write(s)
     rm = os.path.join(base, "modules", "rmvpe.py")
     if os.path.exists(rm):
-        r = open(rm).read()
+        r = open(rm, encoding="utf-8").read()
         if PATCH_MARK not in r:
             r = re.sub(r"torch\.from_numpy\(([A-Za-z_0-9]+)\)\.to\(self\.device\)",
                        r"torch.from_numpy(\1).float().to(self.device)", r)
             r = PATCH_MARK + "\n" + r
-            open(rm, "w").write(r)
+            open(rm, "w", encoding="utf-8").write(r)
 
 
 REF_MAX_S = 6  # Seed-VC elabora riferimento + take insieme: riferimento corto = molto piu' veloce
@@ -411,7 +436,7 @@ _BATCH_SCRIPT = r'''
 # Converte piu' cantanti caricando i modelli di Seed-VC UNA volta sola (CoriTailor).
 import sys, json, os, gc
 from argparse import Namespace
-jobs = json.load(open(sys.argv[1]))
+jobs = json.load(open(sys.argv[1], encoding="utf-8"))
 sys.argv = [sys.argv[0]]
 import torch
 import inference as I
@@ -453,7 +478,7 @@ def stats_path() -> str:
 
 def last_seconds_per_singer():
     try:
-        return float(json.load(open(stats_path())).get("per_singer", 0)) or None
+        return float(json.load(open(stats_path(), encoding="utf-8")).get("per_singer", 0)) or None
     except Exception:  # noqa: BLE001
         return None
 
@@ -472,7 +497,7 @@ def convert_many(source: np.ndarray, singers, quality: str = "turbo", log=print,
     lp = log_path()
     if os.path.exists(lp) and os.path.getsize(lp) > 400_000:
         os.replace(lp, lp + ".vecchio")
-    logf = open(lp, "a")  # si accumula: l'ultima conversione vera non si perde se poi tutto e' in cache
+    logf = open(lp, "a", encoding="utf-8")  # si accumula: l'ultima conversione vera non si perde se poi tutto e' in cache
     logf.write("\n===== " + time.strftime("%Y-%m-%d %H:%M:%S") + " =====\n")
     user_log = log
 
@@ -490,7 +515,7 @@ def convert_many(source: np.ndarray, singers, quality: str = "turbo", log=print,
         if LAST_STATS["per_job"]:
             try:
                 json.dump({"per_singer": sum(LAST_STATS["per_job"]) / len(LAST_STATS["per_job"]),
-                           "device": LAST_STATS["device"], "steps": steps}, open(stats_path(), "w"))
+                           "device": LAST_STATS["device"], "steps": steps}, open(stats_path(), "w", encoding="utf-8"))
             except Exception:  # noqa: BLE001
                 pass
 
@@ -525,12 +550,12 @@ def _convert_many(source, singers, steps, log, cancel, progress):
 
         patch_seedvc()
         script = os.path.join(_seedvc_dir(), "coritailor_batch.py")
-        with open(script, "w") as f:
+        with open(script, "w", encoding="utf-8") as f:
             f.write(_BATCH_SCRIPT)
         jobs_file = os.path.join(td, "lavori.json")
 
         def run_jobs(pending, extra_env=None):
-            json.dump(pending, open(jobs_file, "w"))
+            json.dump(pending, open(jobs_file, "w", encoding="utf-8"))
             state = {"job": 0, "phase": "Carico i modelli IA"}
 
             def log2(line):

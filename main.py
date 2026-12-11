@@ -1,4 +1,12 @@
+import os
 import sys
+
+if sys.stdout is None or sys.stderr is None:
+    # app con finestra (Windows): senza console; la prova automatica puo' scrivere su file
+    _out = os.environ.get("CORITAILOR_LOG_OUT")
+    _f = open(_out, "a", encoding="utf-8") if _out else open(os.devnull, "w")
+    sys.stdout = sys.stdout or _f
+    sys.stderr = sys.stderr or _f
 
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "--cli":

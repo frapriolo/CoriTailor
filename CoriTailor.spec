@@ -1,11 +1,13 @@
 # -*- mode: python ; coding: utf-8 -*-
-# PyInstaller: crea CoriTailor.app (lanciato da packaging/build_mac.sh)
+# PyInstaller: crea CoriTailor.app su Mac (packaging/build_mac.sh)
+# oppure la cartella CoriTailor\ con CoriTailor.exe su Windows (packaging/windows/build_windows.ps1)
 import os, sys
 sys.path.insert(0, SPECPATH)
 from coritailor import __version__
 
 block_cipher = None
-uv_bin = os.path.join("build_assets", "bin", "uv")
+IS_WIN = sys.platform.startswith("win")
+uv_bin = os.path.join("build_assets", "bin", "uv.exe" if IS_WIN else "uv")
 
 a = Analysis(
     ["main.py"],
@@ -21,23 +23,28 @@ a = Analysis(
     noarchive=False,
 )
 pyz = PYZ(a.pure)
-exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="CoriTailor", console=False,
-          argv_emulation=False, codesign_identity=None)
+if IS_WIN:
+    exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="CoriTailor", console=False,
+              icon=os.path.join("packaging", "windows", "CoriTailor.ico"))
+else:
+    exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="CoriTailor", console=False,
+              argv_emulation=False, codesign_identity=None)
 coll = COLLECT(exe, a.binaries, a.datas, name="CoriTailor")
-app = BUNDLE(
-    coll,
-    name="CoriTailor.app",
-    icon="macapp/CoriTailor.icns",
-    bundle_identifier="com.coritailor.app",
-    version=__version__,
-    info_plist={
-        "CFBundleName": "CoriTailor",
-        "CFBundleDisplayName": "CoriTailor",
-        "CFBundleShortVersionString": __version__,
-        "CFBundleVersion": __version__,
-        "LSMinimumSystemVersion": "12.0",
-        "NSHighResolutionCapable": True,
-        "NSMicrophoneUsageDescription": "CoriTailor usa il microfono per registrare le voci dei cantanti nella scheda Voci.",
-        "LSApplicationCategoryType": "public.app-category.music",
-    },
-)
+if sys.platform == "darwin":
+  app = BUNDLE(
+      coll,
+      name="CoriTailor.app",
+      icon="macapp/CoriTailor.icns",
+      bundle_identifier="com.coritailor.app",
+      version=__version__,
+      info_plist={
+          "CFBundleName": "CoriTailor",
+          "CFBundleDisplayName": "CoriTailor",
+          "CFBundleShortVersionString": __version__,
+          "CFBundleVersion": __version__,
+          "LSMinimumSystemVersion": "12.0",
+          "NSHighResolutionCapable": True,
+          "NSMicrophoneUsageDescription": "CoriTailor usa il microfono per registrare le voci dei cantanti nella scheda Voci.",
+          "LSApplicationCategoryType": "public.app-category.music",
+      },
+  )

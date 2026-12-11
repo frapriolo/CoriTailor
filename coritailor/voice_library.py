@@ -35,9 +35,8 @@ def library_dir() -> str:
     override = os.environ.get("CORITAILOR_VOICES_DIR")
     if override:
         return override
-    if sys.platform == "darwin":
-        return os.path.expanduser("~/Library/Application Support/CoriTailor/voci-libreria")
-    return os.path.expanduser("~/.local/share/coritailor/voci-libreria")
+    from .sysinfo import app_data_dir
+    return os.path.join(app_data_dir(), "voci-libreria")
 
 
 def _slug(name: str) -> str:
@@ -92,7 +91,7 @@ def list_voices():
         if not f.endswith(".json"):
             continue
         try:
-            meta = json.load(open(os.path.join(d, f)))
+            meta = json.load(open(os.path.join(d, f), encoding="utf-8"))
         except Exception:  # noqa: BLE001
             continue
         wav = os.path.join(d, meta.get("file", ""))
@@ -121,7 +120,7 @@ def add_voice(name: str, gender: str, audio: np.ndarray, sr: int = INTERNAL_SR,
     sf.write(os.path.join(d, vid + ".wav"), x, sr, subtype="PCM_24")
     meta = dict(id=vid, name=name, gender=gender, file=vid + ".wav", consent=True, source=source,
                 created=_dt.datetime.now().isoformat(timespec="seconds"), seconds=round(len(x) / sr, 1))
-    with open(os.path.join(d, vid + ".json"), "w") as f:
+    with open(os.path.join(d, vid + ".json"), "w", encoding="utf-8") as f:
         json.dump(meta, f, ensure_ascii=False, indent=1)
     meta["path"] = os.path.join(d, vid + ".wav")
     return meta
@@ -148,9 +147,9 @@ def update_voice(vid: str, name: str, gender: str) -> dict:
     if gender not in ("m", "f"):
         raise ValueError("Scegli uomo o donna.")
     p = os.path.join(library_dir(), vid + ".json")
-    meta = json.load(open(p))
+    meta = json.load(open(p, encoding="utf-8"))
     meta.update(name=name, gender=gender)
-    with open(p, "w") as f:
+    with open(p, "w", encoding="utf-8") as f:
         json.dump(meta, f, ensure_ascii=False, indent=1)
     meta["path"] = os.path.join(library_dir(), meta["file"])
     return meta

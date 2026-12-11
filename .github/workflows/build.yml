@@ -42,9 +42,63 @@ jobs:
           name: CoriTailor-${{ matrix.label }}
           path: release/*
 
+  windows:
+    name: Windows
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Librerie
+        run: python -m pip install -r requirements.txt pyinstaller
+      - name: Test del motore audio
+        run: python tests/test_engine.py
+      - name: Crea app, installer e zip
+        run: packaging\windows\build_windows.ps1
+      - name: Prova l'app compilata
+        run: |
+          python tests/make_test_wav.py "$env:RUNNER_TEMP\voce.wav"
+          $p = Start-Process dist\CoriTailor\CoriTailor.exe -ArgumentList "--cli","$env:RUNNER_TEMP\voce.wav","$env:RUNNER_TEMP\coro.wav","--voices","6" -Wait -PassThru
+          if ($p.ExitCode -ne 0 -or -not (Test-Path "$env:RUNNER_TEMP\coro.wav")) { throw "coro non creato" }
+          $env:CORITAILOR_LOG_OUT = "$env:RUNNER_TEMP\selftest.txt"
+          $p = Start-Process dist\CoriTailor\CoriTailor.exe -ArgumentList "--selftest" -Wait -PassThru
+          Get-Content $env:CORITAILOR_LOG_OUT
+          if (-not (Select-String -Path $env:CORITAILOR_LOG_OUT -Pattern "SELFTEST OK")) { throw "selftest fallito" }
+          if (-not (Test-Path dist\CoriTailor\_internal\bin\uv.exe)) { throw "uv.exe mancante" }
+      - name: Prova l'installer
+        run: |
+          $p = Start-Process release\CoriTailor-Windows-Setup.exe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
+          if (-not (Test-Path "$env:LOCALAPPDATA\Programs\CoriTailor\CoriTailor.exe")) { throw "installazione non riuscita" }
+          "Installato in $env:LOCALAPPDATA\Programs\CoriTailor"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CoriTailor-Windows
+          path: release/*
+
+  windows-ia:
+    name: Windows - prova motore IA
+    runs-on: windows-latest
+    continue-on-error: true
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Librerie
+        run: python -m pip install -r requirements.txt
+      - name: Installa il motore IA e fa cantare 2 voci
+        env:
+          PYTHONIOENCODING: utf-8
+        run: python tests/ai_smoke.py
+
   release:
     name: Pubblica gli installer
-    needs: build
+    needs: [build, windows]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
@@ -61,4 +115,4 @@ jobs:
           gh release delete latest -y --cleanup-tag -R "$GITHUB_REPOSITORY" || true
           gh release create latest out/* -R "$GITHUB_REPOSITORY" \
             --title "CoriTailor — ultima versione" \
-            --notes "Scarica **CoriTailor-AppleSilicon.pkg** per i Mac con chip M o A (anche MacBook Neo) oppure **CoriTailor-Intel.pkg** per i Mac Intel. Al primo avvio dell'installer: Impostazioni di Sistema → Privacy e sicurezza → Apri comunque."
+            --notes "**Mac:** CoriTailor-AppleSilicon.pkg (chip M o A, anche MacBook Neo) oppure CoriTailor-Intel.pkg (Mac Intel). Al primo avvio: Impostazioni di Sistema → Privacy e sicurezza → Apri comunque. **Windows 10/11 (64 bit):** CoriTailor-Windows-Setup.exe (oppure lo zip portatile, senza installazione). Se compare 'Windows ha protetto il PC': Ulteriori informazioni → Esegui comunque."
