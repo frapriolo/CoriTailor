@@ -1,4 +1,4 @@
-; Installer di CoriTailor per Windows (Inno Setup 6). Compilato da build_windows.ps1:
+﻿; Installer di CoriTailor per Windows (Inno Setup 6). Compilato da build_windows.ps1:
 ;   iscc /DAppVersion=2.x.y /DSourceDir=..\..\dist\CoriTailor CoriTailor.iss
 #ifndef AppVersion
   #define AppVersion "0.0.0"
@@ -9,10 +9,10 @@
 
 [Setup]
 AppId={{8C5B7E2A-4D1F-4C8B-9E3A-C0817A11C0D1}
-AppName=CoriTailor
+AppName=Cori//Tailor
 AppVersion={#AppVersion}
-AppVerName=CoriTailor {#AppVersion}
-AppPublisher=CoriTailor
+AppVerName=S.U.C.A. Project: Cori//Tailor {#AppVersion}
+AppPublisher=S.U.C.A. Project
 DefaultDirName={localappdata}\Programs\CoriTailor
 DefaultGroupName=CoriTailor
 DisableProgramGroupPage=yes
@@ -46,4 +46,4 @@ Name: "{autodesktop}\CoriTailor"; Filename: "{app}\CoriTailor.exe"; Tasks: deskt
 Filename: "{app}\CoriTailor.exe"; Description: "Avvia CoriTailor"; Flags: nowait postinstall skipifsilent
 
 [Messages]
-it.WelcomeLabel2=Questo installerà CoriTailor {#AppVersion}: da una voce sola a un coro intero.%n%nIl motore delle voci IA (facoltativo, alcuni GB) si installa dopo, dall'app, solo se scegli "Coro IA".
+it.WelcomeLabel2=Questo installerà Cori//Tailor {#AppVersion} di S.U.C.A. Project: da una voce sola a un coro intero.%n%nIl motore delle voci IA (facoltativo, alcuni GB) si installa dopo, dall'app, solo se scegli "Coro IA".

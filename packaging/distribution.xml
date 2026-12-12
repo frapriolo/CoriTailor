@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <installer-gui-script minSpecVersion="2">
-    <title>CoriTailor</title>
+    <title>S.U.C.A. Project: Cori//Tailor</title>
     <welcome file="welcome.html" mime-type="text/html"/>
     <conclusion file="conclusion.html" mime-type="text/html"/>
     <options customize="never" require-scripts="false" hostArchitectures="@ARCH@"/>
     <domains enable_localSystem="true"/>
     <allowed-os-versions><os-version min="12.0"/></allowed-os-versions>
     <choices-outline><line choice="app"/></choices-outline>
-    <choice id="app" title="CoriTailor"><pkg-ref id="com.coritailor.app"/></choice>
+    <choice id="app" title="Cori//Tailor"><pkg-ref id="com.coritailor.app"/></choice>
     <pkg-ref id="com.coritailor.app" version="@VERSION@" onConclusion="none">CoriTailor-component.pkg</pkg-ref>
 </installer-gui-script>

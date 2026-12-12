@@ -36,85 +36,20 @@ NOTE_LABELS = {"C": "Do", "C#": "Do#", "D": "Re", "D#": "Re#", "E": "Mi", "F": "
                "F#": "Fa#", "G": "Sol", "G#": "Sol#", "A": "La", "A#": "La#", "B": "Si"}
 
 
-INK = "#18181b"
-PAPER = "#f3eee4"
+from . import theme
+from .theme import T
 
-STYLE = """
-QWidget { color: #18181b; font-size: 13px; }
-QLabel#title { font-family: "Bangers"; font-size: 34px; letter-spacing: 2px; color: #18181b; }
-QLabel#subtitle { color: #6b6570; font-size: 13px; }
-QLabel#muted { color: #6b6570; }
-QLabel#cardtitle { font-family: "Bangers"; font-size: 22px; letter-spacing: 1px; }
-QFrame#card { background: #fffdf8; border: 2px solid #18181b; border-radius: 12px; }
-QFrame#card QLabel#stepnum { background: #18181b; color: #f3eee4; border-radius: 12px;
-                             font-weight: 700; font-size: 12px; }
-QGroupBox { background: #fffdf8; border: 2px solid #18181b; border-radius: 10px;
-            margin-top: 18px; padding: 12px 10px 8px 10px; font-weight: 600; }
-QGroupBox::title { subcontrol-origin: margin; left: 12px; padding: 1px 8px; background: #e9b949;
-                   border: 2px solid #18181b; border-radius: 6px; }
-QGroupBox QLabel, QGroupBox QCheckBox { font-weight: 400; }
-QPushButton { background: #fffdf8; border: 2px solid #18181b; border-radius: 9px;
-              padding: 6px 14px; font-weight: 600; }
-QPushButton:hover { background: #f7efdc; }
-QPushButton:pressed { background: #efe2c2; }
-QPushButton:disabled { color: #a9a3a8; border-color: #cbc5c0; background: #f6f2ea; }
-QPushButton#primary { background: #e9b949; border: 2px solid #18181b; border-radius: 10px;
-                      font-family: "Bangers"; font-size: 24px; letter-spacing: 1.5px; }
-QPushButton#primary:hover { background: #efc65f; }
-QPushButton#primary:pressed { background: #ddab35; }
-QPushButton#primary:disabled { background: #efe9de; color: #a9a3a8; border-color: #cbc5c0; }
-QPushButton#link { background: transparent; border: none; color: #4f5bd5; text-decoration: underline; padding: 2px; }
-QPushButton#preset { background: #fffdf8; border: 2px solid #18181b; border-radius: 10px;
-                     font-size: 13px; font-weight: 600; padding: 8px; text-align: center; }
-QPushButton#preset:hover { background: #f7efdc; }
-QPushButton#preset[tint="teal"]:checked { background: #2a9d8f; color: #ffffff; }
-QPushButton#preset[tint="coral"]:checked { background: #e4572e; color: #ffffff; }
-QPushButton#preset[tint="indigo"]:checked { background: #4f5bd5; color: #ffffff; }
-QPushButton#tab { background: #fffdf8; border: 2px solid #18181b; border-radius: 0px; padding: 6px 18px;
-                  font-weight: 700; }
-QPushButton#tab[pos="first"] { border-top-left-radius: 9px; border-bottom-left-radius: 9px; border-right: 1px solid #18181b; }
-QPushButton#tab[pos="last"] { border-top-right-radius: 9px; border-bottom-right-radius: 9px; border-left: 1px solid #18181b; }
-QPushButton#tab:checked { background: #18181b; color: #e9b949; }
-QPushButton#rec { background: #e4572e; border: 2px solid #18181b; border-radius: 10px; color: white;
-                  font-family: "Bangers"; font-size: 22px; letter-spacing: 1.5px; }
-QPushButton#rec:hover { background: #ea6a44; }
-QPushButton#rec[on="true"] { background: #fffdf8; color: #e4572e; }
-QPushButton#rec:disabled { background: #efe9de; color: #a9a3a8; border-color: #cbc5c0; }
-QFrame#card QLabel#phrase { font-size: 16px; color: #18181b; background: #fbf4e2;
-                            border: 2px solid #18181b; border-radius: 10px; padding: 12px 14px; }
-QFrame#card QLabel#rectime { font-size: 18px; font-weight: 700; }
-QCheckBox#consent { font-weight: 600; }
-QSlider { min-height: 26px; }
-QSlider::groove:horizontal { height: 6px; background: #efe7d6; border: 1.5px solid #18181b; border-radius: 4px; }
-QSlider::sub-page:horizontal { background: #18181b; border: 1.5px solid #18181b; border-radius: 4px; }
-QSlider::handle:horizontal { background: #e9b949; border: 2px solid #18181b; width: 14px; height: 14px;
-                             margin: -6px 0; border-radius: 9px; }
-QSlider::handle:horizontal:disabled { background: #e4dfe6; border-color: #a9a3a8; }
-QProgressBar { background: #efe7d6; border: 1.5px solid #18181b; border-radius: 4px; }
-QProgressBar::chunk { background: #e4572e; border-radius: 3px; }
-QComboBox, QSpinBox, QLineEdit { background: #fffdf8; border: 2px solid #18181b; border-radius: 8px; padding: 4px 8px; }
-QComboBox QAbstractItemView { background: #fffdf8; selection-background-color: #e9b949; selection-color: #18181b; }
-QListWidget { background: #fffdf8; border: 2px solid #18181b; border-radius: 10px; }
-QListWidget::item { padding: 7px 8px; border-bottom: 1px dashed #d6cfc4; }
-QListWidget::item:selected { background: #e9b949; color: #18181b; }
-QRadioButton, QCheckBox { spacing: 6px; }
-QScrollArea { background: transparent; border: none; }
-QScrollArea > QWidget > QWidget { background: transparent; }
-QScrollBar:vertical { background: transparent; width: 8px; }
-QScrollBar::handle:vertical { background: #18181b; border-radius: 4px; min-height: 30px; }
-QScrollBar::add-line, QScrollBar::sub-line { height: 0; }
-QToolTip { background: #fffdf8; color: #18181b; border: 1.5px solid #18181b; }
-QDialog { background: #f3eee4; }
-"""
+INK = T["line"]
+PAPER = T["bg"]
 
 
 def app_palette():
     from PySide6.QtGui import QPalette
     pal = QPalette()
-    c = {QPalette.Window: PAPER, QPalette.Base: "#fffdf8", QPalette.AlternateBase: "#fbf4e2",
-         QPalette.Button: "#fffdf8", QPalette.Text: INK, QPalette.WindowText: INK,
-         QPalette.ButtonText: INK, QPalette.Highlight: "#e9b949", QPalette.HighlightedText: INK,
-         QPalette.ToolTipBase: "#fffdf8", QPalette.ToolTipText: INK, QPalette.PlaceholderText: "#a9a3a8"}
+    c = {QPalette.Window: T["bg"], QPalette.Base: T["field"], QPalette.AlternateBase: T["phrase"],
+         QPalette.Button: T["field"], QPalette.Text: T["text"], QPalette.WindowText: T["text"],
+         QPalette.ButtonText: T["text"], QPalette.Highlight: T["accent"], QPalette.HighlightedText: T["on_accent"],
+         QPalette.ToolTipBase: T["field"], QPalette.ToolTipText: T["text"], QPalette.PlaceholderText: T["dis_text"]}
     for role, col in c.items():
         pal.setColor(role, QColor(col))
     return pal
@@ -129,7 +64,7 @@ def comic_shadow(w, dx=4, dy=4):
     e = QGraphicsDropShadowEffect(w)
     e.setBlurRadius(0)
     e.setOffset(dx, dy)
-    e.setColor(QColor(INK))
+    e.setColor(QColor(T["shadow"]))
     w.setGraphicsEffect(e)
     return w
 
@@ -179,26 +114,26 @@ class WaveformView(QWidget):
         r = self.rect().adjusted(2, 2, -2, -2)
         path = QPainterPath()
         path.addRoundedRect(r, 9, 9)
-        p.fillPath(path, QColor("#fbf7ef"))
-        p.setPen(QPen(QColor(INK), 2))
+        p.fillPath(path, QColor(T["wave_bg"]))
+        p.setPen(QPen(QColor(T["line"]), 2 if theme.CURRENT != "studio" else 1))
         p.drawPath(path)
         if self.env is None:
-            p.setPen(QColor("#8a838c"))
+            p.setPen(QColor(T["ghost"]))
             p.drawText(self.rect(), Qt.AlignCenter, self.placeholder)
             return
         w, h = self.width(), self.height()
         mid = h / 2
         amp = (h - 24) / 2
         g = QLinearGradient(0, 0, w, 0)
-        g.setColorAt(0.0, QColor("#4f5bd5"))
-        g.setColorAt(1.0, QColor("#e4572e"))
+        g.setColorAt(0.0, QColor(T["wave_a"]))
+        g.setColorAt(1.0, QColor(T["wave_b"]))
         p.setPen(QPen(g, 1))
         n = len(self.env)
         for x in range(12, w - 12):
             v = self.env[min(n - 1, int((x - 12) * n / max(1, w - 24)))]
             p.drawLine(x, int(mid - v * amp), x, int(mid + v * amp))
         if self.playhead is not None:
-            p.setPen(QPen(QColor(INK), 3))
+            p.setPen(QPen(QColor(T["text"]), 3))
             x = 12 + int(self.playhead * (w - 24))
             p.drawLine(x, 6, x, h - 6)
 
@@ -383,7 +318,7 @@ class InstallWorker(QThread):
 class MainWindow(QWidget):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle(f"CoriTailor {__version__}")
+        self.setWindowTitle(f"S.U.C.A. Project: Cori//Tailor {__version__}")
         self.setAcceptDrops(True)
         self.resize(1160, 700)
         self.setMinimumSize(1000, 640)
@@ -681,12 +616,14 @@ class MainWindow(QWidget):
         close_row.addStretch(1)
         close_row.addWidget(b_close_adv)
         grid.addLayout(close_row, 1, 0, 1, 3)
-        self.adv_dialog.setStyleSheet(STYLE)
+        self.adv_dialog.setStyleSheet(theme.style())
         self.adv_dialog.setPalette(app_palette())
         self.adv_dialog.resize(1080, 560)
 
         # ============ intestazione + composizione
-        title = QLabel("CORITAILOR")
+        brand = QLabel("S.U.C.A. PROJECT")
+        brand.setObjectName("brand")
+        title = QLabel("CORI//TAILOR")
         title.setObjectName("title")
         subtitle = QLabel("Da una voce sola a un coro intero")
         subtitle.setObjectName("subtitle")
@@ -704,6 +641,7 @@ class MainWindow(QWidget):
         head.setSpacing(10)
         ht = QVBoxLayout()
         ht.setSpacing(0)
+        ht.addWidget(brand)
         ht.addWidget(title)
         ht.addWidget(subtitle)
         head.addWidget(logo, 0, Qt.AlignVCenter)
@@ -753,7 +691,7 @@ class MainWindow(QWidget):
         root.addWidget(self.pages, 1)
         self.setPalette(app_palette())
         self.setAutoFillBackground(False)
-        self.setStyleSheet(STYLE)
+        self.setStyleSheet(theme.style())
         self._ai_refresh()
         self._sync_preset_buttons()
         self.show_page("coro")
@@ -839,11 +777,11 @@ class MainWindow(QWidget):
         if getattr(self, "_halftone", None) is None:
             from PySide6.QtGui import QPixmap
             tile = QPixmap(28, 28)
-            tile.fill(QColor(PAPER))
+            tile.fill(QColor(T["bg"]))
             tp = QPainter(tile)
             tp.setRenderHint(QPainter.Antialiasing)
             tp.setPen(Qt.NoPen)
-            tp.setBrush(QColor(24, 24, 27, 22))
+            tp.setBrush(QColor(*theme.dot_rgba()))
             for (x, y) in ((7, 7), (21, 21)):
                 tp.drawEllipse(x - 1.6, y - 1.6, 3.2, 3.2)
             tp.end()
@@ -1256,7 +1194,7 @@ class MainWindow(QWidget):
         from PySide6.QtWidgets import QDialog, QDialogButtonBox
         d = QDialog(self)
         d.setWindowTitle("Modifica voce")
-        d.setStyleSheet(STYLE)
+        d.setStyleSheet(theme.style())
         d.setPalette(app_palette())
         lay = QVBoxLayout(d)
         ed = QLineEdit(v["name"])
@@ -1700,11 +1638,13 @@ def run(argv=None):
     ai_voices.migrate_legacy()
     app = QApplication(argv or sys.argv)
     app.setApplicationName("CoriTailor")
-    app.setApplicationDisplayName("CoriTailor")
     app.setStyle("Fusion")
+    from PySide6.QtCore import QSettings
+    theme.set_theme(os.environ.get("CORITAILOR_THEME")
+                    or QSettings("CoriTailor", "CoriTailor").value("ui/theme", theme.CURRENT))
     app.setPalette(app_palette())
     load_fonts()
-    ico = asset("logo.png")
+    ico = asset("icon.png")
     if os.path.exists(ico):
         app.setWindowIcon(QIcon(ico))
     w = MainWindow()

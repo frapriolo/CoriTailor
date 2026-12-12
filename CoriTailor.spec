@@ -38,13 +38,14 @@ if sys.platform == "darwin":
       bundle_identifier="com.coritailor.app",
       version=__version__,
       info_plist={
-          "CFBundleName": "CoriTailor",
-          "CFBundleDisplayName": "CoriTailor",
+          "CFBundleName": "Cori//Tailor",
+          "CFBundleDisplayName": "Cori//Tailor",
+          "NSHumanReadableCopyright": "S.U.C.A. Project",
           "CFBundleShortVersionString": __version__,
           "CFBundleVersion": __version__,
           "LSMinimumSystemVersion": "12.0",
           "NSHighResolutionCapable": True,
-          "NSMicrophoneUsageDescription": "CoriTailor usa il microfono per registrare le voci dei cantanti nella scheda Voci.",
+          "NSMicrophoneUsageDescription": "Cori//Tailor usa il microfono per registrare le voci dei cantanti nella scheda Voci.",
           "LSApplicationCategoryType": "public.app-category.music",
       },
   )
